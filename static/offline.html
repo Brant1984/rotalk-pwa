@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#FF7A3D" />
+  <title>로톡 · 오프라인</title>
+  <style>
+    html, body { margin: 0; height: 100%; }
+    body {
+      display: grid;
+      place-items: center;
+      background: #F6F3EE;
+      color: #1F1B18;
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      padding: 24px;
+      box-sizing: border-box;
+      text-align: center;
+    }
+    .card { max-width: 320px; }
+    .mark {
+      width: 64px; height: 64px; margin: 0 auto 16px;
+      border-radius: 20px; background: #FF7A3D; color: #fff;
+      display: grid; place-items: center;
+      font-size: 26px; font-weight: 800;
+      box-shadow: 0 8px 24px rgba(247, 94, 33, 0.28);
+    }
+    h1 { font-size: 19px; margin: 0 0 8px; }
+    p { font-size: 14px; line-height: 1.6; color: #787068; margin: 0 0 18px; }
+    button {
+      border: none; border-radius: 14px; background: #FF7A3D; color: #fff;
+      font-size: 15px; font-weight: 700; padding: 12px 22px; cursor: pointer;
+      font-family: inherit;
+    }
+    @media (prefers-color-scheme: dark) {
+      body { background: #171513; color: #F4EFEA; }
+      p { color: #A69E95; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="mark">로</div>
+    <h1>지금은 오프라인이에요</h1>
+    <p>인터넷에 연결되면 자동으로 대화가 다시 이어져요.<br/>연결을 확인한 뒤 다시 시도해 주세요.</p>
+    <button type="button" onclick="location.reload()">다시 시도</button>
+  </div>
+</body>
+</html>

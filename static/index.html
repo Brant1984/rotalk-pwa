@@ -1,0 +1,3160 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>ROtalk · 로톡</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#FF7A3D" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#171513" media="(prefers-color-scheme: dark)" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="로톡" />
+  <meta name="application-name" content="로톡" />
+  <meta name="description" content="가족 톡방 · 인원 비공개. 초대 코드로만 들어오는 가족 전용 채팅." />
+  <link rel="icon" href="/icons/icon-192.png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <style>
+    :root {
+      --bg: #F6F3EE;
+      --surface: #FFFFFF;
+      --surface-soft: #EFEAE2;
+      --text: #1F1B18;
+      --text-muted: #787068;
+      --border: rgba(31, 27, 24, 0.08);
+      --accent: #FF7A3D;
+      --accent-soft: #FFF0E8;
+      --bubble-mine: #FF7A3D;
+      --bubble-mine-text: #FFFFFF;
+      --bubble-other: #FFFFFF;
+      --shadow: 0 2px 10px rgba(31, 27, 24, 0.06);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #171513;
+        --surface: #221F1C;
+        --surface-soft: #2C2824;
+        --text: #F4EFEA;
+        --text-muted: #A69E95;
+        --border: rgba(244, 239, 234, 0.1);
+        --accent: #FF8750;
+        --accent-soft: rgba(255, 135, 80, 0.15);
+        --bubble-mine: #E86A30;
+        --bubble-mine-text: #FFFFFF;
+        --bubble-other: #282420;
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overscroll-behavior: none;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 720px;
+      margin: 0 auto;
+      background: var(--bg);
+      position: relative;
+    }
+
+    /* Top Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: calc(12px + env(safe-area-inset-top)) 14px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-family: "Jua", "Pretendard", sans-serif;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-family: "Jua", "Pretendard", sans-serif;
+      font-size: 19px;
+      line-height: 1.1;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: inherit;
+    }
+
+    .pill-btn.primary {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: transparent;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+    }
+
+    .icon-btn:active { transform: scale(0.94); }
+
+    /* Chat Area */
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .date-sep {
+      align-self: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--surface-soft);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin: 6px 0;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--text-muted);
+      padding: 28px 20px;
+      max-width: 280px;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .empty-state strong {
+      display: block;
+      color: var(--text);
+      font-size: 16px;
+      margin-bottom: 6px;
+    }
+
+    .msg-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      max-width: 84%;
+    }
+
+    .msg-row.mine {
+      align-self: flex-end;
+      flex-direction: row-reverse;
+    }
+
+    .msg-row.other {
+      align-self: flex-start;
+    }
+
+    .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 12px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      align-self: flex-start;
+    }
+
+    .msg-col {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .msg-nick {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding-left: 2px;
+    }
+
+    .msg-line {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .msg-row.mine .msg-line {
+      flex-direction: row-reverse;
+    }
+
+    .bubble {
+      padding: 10px 13px;
+      border-radius: 18px;
+      font-size: 15px;
+      line-height: 1.45;
+      word-break: break-word;
+      white-space: pre-wrap;
+      box-shadow: var(--shadow);
+    }
+
+    .msg-row.other .bubble {
+      background: var(--bubble-other);
+      color: var(--text);
+      border-top-left-radius: 6px;
+    }
+
+    .msg-row.mine .bubble {
+      background: var(--bubble-mine);
+      color: var(--bubble-mine-text);
+      border-top-right-radius: 6px;
+    }
+
+    /* 이모티콘 말풍선 — 배경 없이 크게 */
+    .bubble.sticker-bubble {
+      background: transparent !important;
+      box-shadow: none;
+      padding: 0;
+      border-radius: 0;
+      width: 126px;
+      height: 126px;
+      white-space: normal;
+    }
+
+    /* 이모티콘 일러스트 스티커 — 손그림 WebP 1컷 + 일체형 모션 */
+    .sti-wrap {
+      position: relative;
+      display: inline-block;
+      width: 118px;
+      height: 118px;
+      line-height: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .sti-wrap .sti-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      transform-origin: 50% 88%;
+      will-change: transform;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+    }
+
+    /* 표정별 일체형 모션: 완성된 그림 전체가 쫀득하게 움직인다 */
+    .sti-wrap.anim .sti-img { animation-fill-mode: both; }
+    .sti-wrap.anim.expr-love  .sti-img { animation: sti-love 2.8s ease-in-out infinite; }
+    .sti-wrap.anim.expr-cheer .sti-img { animation: sti-cheer 1.35s cubic-bezier(0.34, 1.4, 0.64, 1) infinite; }
+    .sti-wrap.anim.expr-laugh .sti-img { animation: sti-laugh 1.7s ease-in-out infinite; }
+    .sti-wrap.anim.expr-best  .sti-img { animation: sti-best 2.2s ease-in-out infinite; }
+    .sti-wrap.anim.expr-wow   .sti-img { animation: sti-wow 2.4s cubic-bezier(0.3, 1.3, 0.5, 1) infinite; }
+    .sti-wrap.anim.expr-sleep .sti-img { animation: sti-sleep 4.2s ease-in-out infinite; }
+
+    @keyframes sti-love {
+      0%, 100% { transform: translateY(0) rotate(-1.5deg) scale(1, 1); }
+      30% { transform: translateY(-3px) rotate(1.5deg) scale(0.985, 1.02); }
+      60% { transform: translateY(-1px) rotate(-1.5deg) scale(1.02, 0.985); }
+    }
+    @keyframes sti-cheer {
+      0%, 100% { transform: translateY(0) scale(1, 1); }
+      12% { transform: translateY(2px) scale(1.06, 0.93); }
+      32% { transform: translateY(-13px) rotate(-2deg) scale(0.95, 1.06); }
+      50% { transform: translateY(0) scale(1.05, 0.94); }
+      60% { transform: translateY(-5px) rotate(2deg) scale(0.98, 1.02); }
+      72%, 100% { transform: translateY(0) scale(1, 1); }
+    }
+    @keyframes sti-laugh {
+      0%, 100% { transform: rotate(-3deg) translateY(0) scale(1, 1); }
+      25% { transform: rotate(2deg) translateY(-4px) scale(0.98, 1.03); }
+      50% { transform: rotate(-2deg) translateY(0) scale(1.02, 0.98); }
+      75% { transform: rotate(3deg) translateY(-4px) scale(0.98, 1.03); }
+    }
+    @keyframes sti-best {
+      0%, 100% { transform: rotate(-5deg) scale(1); }
+      50% { transform: rotate(5deg) scale(1.035); }
+    }
+    @keyframes sti-wow {
+      0%, 8% { transform: scale(1, 1) translateY(0); }
+      16% { transform: scale(1.13, 0.87) translateY(3px); }
+      30% { transform: scale(0.9, 1.13) translateY(-14px); }
+      44% { transform: scale(1.05, 0.96) translateY(0); }
+      56% { transform: scale(0.985, 1.015) translateY(-3px); }
+      70%, 100% { transform: scale(1, 1) translateY(0); }
+    }
+    @keyframes sti-sleep {
+      0%, 100% { transform: scale(1, 1) translateY(0); }
+      50% { transform: scale(1.025, 0.975) translateY(2px); }
+    }
+
+    /* 가벼운 오버레이 효과 */
+    .sti-wrap .sti-fx {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: block;
+    }
+    .sti-wrap .sti-fx::before,
+    .sti-wrap .sti-fx::after {
+      position: absolute;
+      opacity: 0;
+      line-height: 1;
+      font-family: "Jua", "Pretendard", sans-serif;
+    }
+
+    .sti-wrap.anim.expr-love .sti-fx::before,
+    .sti-wrap.anim.expr-love .sti-fx::after {
+      content: "♥";
+      color: #FF5C7A;
+      font-size: 13px;
+      animation: fx-heart 2.8s ease-out infinite;
+    }
+    .sti-wrap.anim.expr-love .sti-fx::before { left: 10%; top: 12%; }
+    .sti-wrap.anim.expr-love .sti-fx::after { left: 74%; top: 6%; font-size: 10px; animation-delay: 1.4s; }
+
+    .sti-wrap.anim.expr-best .sti-fx::before {
+      content: "✦";
+      color: #FFC94D;
+      font-size: 14px;
+      right: 6%;
+      top: 10%;
+      animation: fx-sparkle 2.2s ease-in-out infinite;
+    }
+
+    .sti-wrap.anim.expr-sleep .sti-fx::before,
+    .sti-wrap.anim.expr-sleep .sti-fx::after {
+      content: "Z";
+      color: #7FA7D9;
+      font-size: 15px;
+      right: 12%;
+      top: 14%;
+      animation: fx-zzz 4.2s ease-in-out infinite;
+    }
+    .sti-wrap.anim.expr-sleep .sti-fx::after {
+      content: "Z";
+      font-size: 10px;
+      right: 26%;
+      top: 24%;
+      animation-delay: 2.1s;
+    }
+
+    @keyframes fx-heart {
+      0% { opacity: 0; transform: translateY(6px) scale(0.6); }
+      22% { opacity: 1; }
+      70% { opacity: 0.9; transform: translateY(-14px) scale(1); }
+      100% { opacity: 0; transform: translateY(-24px) scale(0.8); }
+    }
+    @keyframes fx-sparkle {
+      0%, 100% { opacity: 0; transform: scale(0.5) rotate(0deg); }
+      45% { opacity: 1; transform: scale(1.1) rotate(20deg); }
+      80% { opacity: 0; transform: scale(0.7) rotate(40deg); }
+    }
+    @keyframes fx-zzz {
+      0% { opacity: 0; transform: translate(0, 4px) scale(0.7); }
+      25% { opacity: 0.95; }
+      75% { opacity: 0.6; transform: translate(6px, -12px) scale(1.05); }
+      100% { opacity: 0; transform: translate(10px, -22px) scale(0.9); }
+    }
+
+    .sticker-bubble .sti-wrap { width: 126px; height: 126px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sti-wrap .sti-img,
+      .sti-wrap .sti-fx::before,
+      .sti-wrap .sti-fx::after { animation: none !important; }
+    }
+
+    .msg-time {
+      font-size: 11px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      padding-bottom: 2px;
+    }
+
+    /* Composer */
+    .composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .composer textarea {
+      flex: 1;
+      min-width: 0;
+      resize: none;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      border-radius: 20px;
+      padding: 10px 14px;
+      font-size: 15px;
+      font-family: inherit;
+      line-height: 1.4;
+      max-height: 110px;
+      outline: none;
+    }
+
+    .emoji-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+
+    .emoji-btn.on {
+      background: var(--accent-soft);
+      transform: rotate(-8deg) scale(1.04);
+    }
+
+    .send-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+    }
+
+    .send-btn:disabled { opacity: 0.45; cursor: default; }
+
+    /* 이모티콘 트레이 */
+    .tray {
+      display: none;
+      flex-direction: column;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      max-height: 46vh;
+      flex-shrink: 0;
+    }
+
+    .tray.open { display: flex; }
+
+    .tray-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px 4px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .tray-head .pill-btn { padding: 5px 10px; font-size: 12px; }
+
+    .tray-body {
+      overflow-y: auto;
+      padding: 2px 10px 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .tray-pack { margin-bottom: 8px; }
+
+    .tray-pack-name {
+      display: block;
+      font-size: 10px;
+      color: var(--text-muted);
+      padding: 0 4px 3px;
+    }
+
+    .tray-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+    }
+
+    .tray-grid button {
+      border: none;
+      background: transparent;
+      padding: 2px;
+      border-radius: 10px;
+      cursor: pointer;
+      aspect-ratio: 1 / 1;
+      transition: transform 0.1s ease;
+    }
+
+    .tray-grid button:active {
+      background: var(--accent-soft);
+      transform: scale(0.92);
+    }
+
+    .tray-grid .sti-wrap { width: 100%; height: auto; aspect-ratio: 1 / 1; }
+
+    .tray-empty {
+      text-align: center;
+      padding: 16px 12px 8px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--text-muted);
+    }
+
+    .tray-empty .btn { display: block; margin: 10px auto 0; max-width: 200px; }
+
+    /* Onboarding & Modal Sheets */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.48);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 30;
+    }
+
+    .overlay.open { display: flex; }
+
+    .sheet {
+      width: 100%;
+      max-width: 380px;
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 24px;
+      padding: 24px 20px 20px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
+    }
+
+    .sheet h2 {
+      margin: 0 0 6px;
+      font-family: "Jua", "Pretendard", sans-serif;
+      font-size: 22px;
+    }
+
+    .sheet p {
+      margin: 0 0 16px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      font-size: 15px;
+      font-family: inherit;
+      outline: none;
+      margin-bottom: 14px;
+    }
+
+    .colors { display: flex; gap: 10px; margin-bottom: 18px; }
+
+    .color-dot {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      cursor: pointer;
+    }
+
+    .color-dot.active {
+      border-color: var(--text);
+      transform: scale(1.08);
+    }
+
+    .sheet-actions { display: flex; gap: 8px; }
+
+    .btn {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: none;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .btn.secondary { background: var(--surface-soft); color: var(--text); }
+    .btn.primary { background: var(--accent); color: #fff; }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+
+    .invite-box {
+      background: var(--surface-soft);
+      border-radius: 16px;
+      padding: 14px;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+
+    .invite-code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: calc(76px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(31, 27, 24, 0.9);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 60;
+      max-width: 84vw;
+      text-align: center;
+      line-height: 1.4;
+    }
+
+    .toast.show { opacity: 1; }
+
+    /* ── 이모티콘 스토어 ───────────────────────────────── */
+    .store {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      transform: translateY(100%);
+      visibility: hidden;
+      transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.28s;
+    }
+
+    .store.open { transform: none; visibility: visible; }
+
+    .store-inner {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      width: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+      background: var(--bg);
+    }
+
+    .store-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .store-title {
+      font-family: "Jua", "Pretendard", sans-serif;
+      font-size: 18px;
+      line-height: 1.15;
+      min-width: 0;
+    }
+
+    .store-title small {
+      display: block;
+      font-family: "Pretendard", sans-serif;
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      padding: 10px 14px 6px;
+      flex-shrink: 0;
+    }
+
+    .tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .tab.on {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+    }
+
+    .tab .cnt { font-weight: 600; opacity: 0.8; }
+
+    .store-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 14px calc(24px + env(safe-area-inset-bottom));
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .sec-title {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 12px 2px 8px;
+    }
+
+    .sec-title h3 {
+      margin: 0;
+      font-family: "Jua", "Pretendard", sans-serif;
+      font-size: 17px;
+      font-weight: 400;
+    }
+
+    .sec-title span { font-size: 11px; color: var(--text-muted); }
+
+    .new-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      margin: 0 -14px;
+      padding: 2px 14px 10px;
+      scrollbar-width: none;
+    }
+
+    .new-strip::-webkit-scrollbar { display: none; }
+
+    .new-card {
+      position: relative;
+      flex: 0 0 150px;
+      scroll-snap-align: start;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      padding: 10px 10px 12px;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text);
+    }
+
+    .new-card .art {
+      display: grid;
+      place-items: center;
+      height: 112px;
+      border-radius: 14px;
+      margin-bottom: 6px;
+    }
+
+    .new-card .art .sti-wrap { width: 96px; height: 96px; }
+    .new-card .nm { font-family: "Jua", sans-serif; font-size: 14px; }
+    .new-card .au { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+
+    .badge-new {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 3px 7px;
+      border-radius: 999px;
+    }
+
+    .badge-new.inline {
+      position: static;
+      font-size: 9px;
+      padding: 2px 6px;
+    }
+
+    .pack-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      margin-bottom: 8px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--surface);
+      cursor: pointer;
+    }
+
+    .pack-row:active { background: var(--surface-soft); }
+
+    .pack-row .art {
+      width: 62px;
+      height: 62px;
+      flex: 0 0 62px;
+      border-radius: 14px;
+      background: var(--surface-soft);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+
+    .pack-row .art .sti-wrap { width: 56px; height: 56px; }
+
+    .pack-row .info { flex: 1; min-width: 0; }
+
+    .pack-row .au {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .pack-row .nm { font-family: "Jua", sans-serif; font-size: 15px; line-height: 1.25; }
+
+    .pack-row .desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .pack-row .tags {
+      font-size: 10px;
+      color: var(--accent);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .act {
+      flex: 0 0 auto;
+      border: none;
+      border-radius: 999px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .act.mine { background: var(--accent-soft); color: var(--accent); }
+    .act.del { background: var(--surface-soft); color: var(--text-muted); }
+
+    .detail-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 2px;
+      cursor: pointer;
+    }
+
+    .detail-hero {
+      display: grid;
+      place-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .detail-hero .sti-wrap { width: 210px; height: 210px; }
+
+    .detail-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .detail-head h2 {
+      margin: 0;
+      font-family: "Jua", sans-serif;
+      font-size: 22px;
+      font-weight: 400;
+    }
+    .detail-head .au { font-size: 12px; color: var(--text-muted); }
+    .detail-desc {
+      margin: 6px 0 8px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text-muted);
+    }
+    .detail-tags { font-size: 11px; color: var(--accent); margin-bottom: 12px; }
+
+    .detail-6 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .detail-6 button {
+      border: 1px solid transparent;
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 6px;
+      cursor: pointer;
+      aspect-ratio: 1 / 1;
+      display: grid;
+      place-items: center;
+      box-shadow: var(--shadow);
+    }
+
+    .detail-6 .sti-wrap { width: 84px; height: 84px; }
+
+    .detail-6 button.on {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .detail-actions { display: flex; gap: 8px; }
+    .detail-actions .btn { flex: 1; }
+
+    .note {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: center;
+      margin-top: 10px;
+      line-height: 1.5;
+    }
+
+    .mine-empty {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .mine-empty .big { font-size: 40px; margin-bottom: 10px; }
+    .mine-empty .btn { display: block; max-width: 220px; margin: 14px auto 0; }
+
+    /* ── 첨부(+) 버튼과 메뉴 ─────────────────────────── */
+    .attach-btn {
+      font-size: 24px;
+      font-weight: 300;
+      line-height: 1;
+      padding-bottom: 2px;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .attach-btn.on {
+      background: var(--accent-soft);
+      color: var(--accent);
+      transform: rotate(45deg);
+    }
+
+    .attach-menu {
+      position: fixed;
+      left: 50%;
+      bottom: calc(76px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 10px);
+      width: min(300px, calc(100vw - 24px));
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.2);
+      padding: 8px;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 45;
+      opacity: 0;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    .attach-menu.open { display: flex; opacity: 1; transform: translate(-50%, 0); }
+
+    .attach-menu button {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 11px 14px;
+      border-radius: 14px;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+    }
+
+    .attach-menu button:active { background: var(--surface-soft); }
+    .attach-menu .ico { font-size: 20px; width: 26px; text-align: center; flex-shrink: 0; }
+    .attach-menu .sub {
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    /* ── 미디어 말풍선 ─────────────────────────────── */
+    .bubble.media-bubble {
+      padding: 4px;
+      max-width: min(248px, 72vw);
+      white-space: normal;
+      line-height: 1.3;
+      overflow: hidden;
+    }
+
+    .media-img {
+      display: block;
+      max-width: 100%;
+      max-height: 300px;
+      border-radius: 15px;
+      object-fit: cover;
+      cursor: pointer;
+      background: rgba(0, 0, 0, 0.08);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .media-img.loading {
+      width: 210px;
+      height: 150px;
+      background: linear-gradient(100deg, var(--surface-soft), var(--surface), var(--surface-soft));
+      background-size: 200% 100%;
+      animation: shimmer 1.4s linear infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .media-card {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 4px 6px 6px;
+      min-width: 186px;
+      max-width: 240px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      color: inherit;
+    }
+
+    .media-card .mc-ico {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.07);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      flex-shrink: 0;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .msg-row.mine .media-card .mc-ico { background: rgba(255, 255, 255, 0.24); }
+
+    .media-card .mc-ico img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .media-card .mc-play {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 15px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+      background: rgba(0, 0, 0, 0.22);
+    }
+
+    .media-card .mc-body { flex: 1; min-width: 0; }
+
+    .media-card .mc-name {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .media-card .mc-meta { font-size: 11px; opacity: 0.72; margin-top: 2px; }
+
+    .media-card .mc-save {
+      flex-shrink: 0;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.26);
+      color: inherit;
+      font-size: 15px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .msg-row.other .media-card .mc-save { background: var(--surface-soft); }
+
+    /* ── 업로드 진행 카드 ─────────────────────────── */
+    .up-card {
+      align-self: center;
+      width: min(320px, 86%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 10px 12px;
+      flex-shrink: 0;
+    }
+
+    .up-card .up-ico { font-size: 20px; flex-shrink: 0; }
+    .up-card .up-body { flex: 1; min-width: 0; }
+
+    .up-card .up-name {
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text);
+    }
+
+    .up-bar {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      margin-top: 6px;
+      overflow: hidden;
+    }
+
+    .up-bar > i {
+      display: block;
+      height: 100%;
+      width: 0;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.15s ease;
+    }
+
+    .up-card .up-pct {
+      flex-shrink: 0;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── 전체 화면 뷰어 ─────────────────────────────── */
+    .viewer {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: rgba(12, 10, 8, 0.95);
+      display: none;
+      flex-direction: column;
+    }
+
+    .viewer.open { display: flex; }
+
+    .viewer-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: calc(12px + env(safe-area-inset-top)) 14px 10px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .viewer-top .vt-name {
+      flex: 1;
+      min-width: 0;
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .viewer-top .vt-meta { font-size: 11px; opacity: 0.7; flex-shrink: 0; }
+
+    .viewer-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .viewer-stage {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      padding: 8px 12px;
+      min-height: 0;
+      overflow: auto;
+    }
+
+    .viewer-stage img,
+    .viewer-stage video {
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 10px;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .viewer-stage .v-note {
+      color: #ded8d2;
+      font-size: 13px;
+      line-height: 1.7;
+      text-align: center;
+      white-space: pre-line;
+    }
+
+    .viewer-actions {
+      display: flex;
+      gap: 8px;
+      padding: 10px 14px calc(16px + env(safe-area-inset-bottom));
+      flex-shrink: 0;
+    }
+
+    .viewer-actions .v-btn {
+      flex: 1;
+      display: block;
+      text-align: center;
+      padding: 13px;
+      border-radius: 14px;
+      border: none;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .viewer-actions .v-btn.primary { background: var(--accent); }
+    .viewer-actions .v-btn[hidden] { display: none; }
+
+    /* ── PWA: 설치 안내 바 · 오프라인 바 ───────────────── */
+    .install-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--accent-soft);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .install-bar[hidden] { display: none; }
+
+    .install-bar .txt {
+      flex: 1;
+      min-width: 0;
+      font-size: 12.5px;
+      line-height: 1.35;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .install-bar .pill-btn {
+      padding: 6px 12px;
+      font-size: 12.5px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      flex-shrink: 0;
+    }
+
+    .install-bar .icon-btn {
+      width: 26px;
+      height: 26px;
+      font-size: 11px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .offline-bar {
+      padding: 7px 12px;
+      font-size: 12px;
+      text-align: center;
+      font-weight: 600;
+      background: #3A322C;
+      color: #FFE7D8;
+      flex-shrink: 0;
+    }
+
+    .offline-bar[hidden] { display: none; }
+
+    .link-btn {
+      display: block;
+      width: 100%;
+      margin-top: 6px;
+      padding: 9px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.45;
+      margin: -8px 0 12px;
+    }
+
+    @media (max-width: 380px) {
+      .brand-title { font-size: 17px; }
+      .brand-sub { font-size: 11px; }
+      .brand-mark { width: 32px; height: 32px; }
+      .pill-btn { padding: 6px 10px; font-size: 12px; }
+      .icon-btn { width: 32px; height: 32px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-mark">로</div>
+        <div>
+          <div class="brand-title" id="roomTitle">ROtalk · 로톡</div>
+          <div class="brand-sub">가족 톡방 · 인원 비공개</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" id="storeBtn" type="button" aria-label="이모티콘 스토어">🛍️</button>
+        <button class="pill-btn primary" id="inviteBtn" type="button">초대</button>
+        <button class="icon-btn" id="profileBtn" type="button" aria-label="내 프로필">👤</button>
+      </div>
+    </header>
+
+    <!-- PWA 설치 안내 (beforeinstallprompt 가 올 때만) -->
+    <div class="install-bar" id="installBar" hidden>
+      <span class="txt">로톡을 앱처럼 설치할 수 있어요</span>
+      <button class="pill-btn primary" id="installBtn" type="button">앱 설치</button>
+      <button class="icon-btn" id="installClose" type="button" aria-label="설치 안내 닫기">✕</button>
+    </div>
+
+    <div class="offline-bar" id="offlineBar" hidden>오프라인이에요 — 연결되면 대화가 자동으로 이어져요</div>
+
+    <main class="messages" id="messagesEl">
+      <div class="empty-state" id="emptyState">
+        <strong>로톡에 오신 걸 환영해요!</strong>
+        가족들과 첫 인사를 남겨 보세요.<br/>현재 몇 명이 있는지 표시되지 않아요.
+      </div>
+    </main>
+
+    <div class="tray" id="tray">
+      <div class="tray-head">
+        <span>내 이모티콘</span>
+        <button class="pill-btn primary" id="trayStoreBtn" type="button">+ 스토어</button>
+      </div>
+      <div class="tray-body" id="trayBody"></div>
+    </div>
+
+    <form class="composer" id="composerForm">
+      <button class="emoji-btn attach-btn" id="attachBtn" type="button" aria-label="사진·동영상·파일 첨부" aria-expanded="false">+</button>
+      <button class="emoji-btn" id="emojiBtn" type="button" aria-label="이모티콘 열기" aria-expanded="false">😊</button>
+      <textarea id="msgInput" rows="1" placeholder="메시지 보내기..." maxlength="1000"></textarea>
+      <button class="send-btn" id="sendBtn" type="submit" aria-label="전송">↑</button>
+    </form>
+
+    <!-- 첨부 메뉴 -->
+    <div class="attach-menu" id="attachMenu" role="menu" aria-label="첨부">
+      <button type="button" data-kind="image" role="menuitem">
+        <span class="ico">📷</span>
+        <span>사진<span class="sub">최대 1600px로 줄여서 보내요</span></span>
+      </button>
+      <button type="button" data-kind="video" role="menuitem">
+        <span class="ico">🎬</span>
+        <span>동영상<span class="sub">20MB까지 보낼 수 있어요</span></span>
+      </button>
+      <button type="button" data-kind="file" role="menuitem">
+        <span class="ico">📎</span>
+        <span>파일<span class="sub">문서·압축·음악 등 20MB까지</span></span>
+      </button>
+    </div>
+
+    <input type="file" id="pickImage" accept="image/*" hidden />
+    <input type="file" id="pickVideo" accept="video/*" hidden />
+    <input type="file" id="pickFile" accept="*/*" hidden />
+  </div>
+
+  <!-- Join / Profile Sheet -->
+  <div class="overlay" id="profileModal">
+    <div class="sheet">
+      <h2 id="profileTitle">로톡 입장하기</h2>
+      <p id="profileDesc">가족들이 알아볼 수 있는 이름을 정해 주세요. 방 인원수는 누구에게도 보이지 않아요.</p>
+      <div id="inviteCodeWrap">
+        <label class="field-label" for="inviteCodeInput">초대 코드 (선택)</label>
+        <input class="text-input" id="inviteCodeInput" type="text" maxlength="8" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="RO-1234" />
+        <div class="hint">초대 코드가 없으면 비워 두세요. 새 방이 만들어지고, 다음 화면에서 가족을 초대할 코드가 나옵니다.</div>
+      </div>
+      <label class="field-label" for="nickInput">내 이름 (닉네임)</label>
+      <input class="text-input" id="nickInput" type="text" maxlength="20" placeholder="예: 로이아빠, 로이엄마, 할머니" />
+      <span class="field-label">말풍선 색</span>
+      <div class="colors" id="colorPicker"></div>
+      <div class="sheet-actions">
+        <button class="btn secondary" id="cancelProfileBtn" type="button" style="display:none;">닫기</button>
+        <button class="btn primary" id="saveProfileBtn" type="button">입장하기</button>
+      </div>
+      <button class="link-btn" id="installProfileBtn" type="button">📲 앱 설치 · 홈 화면에 추가</button>
+    </div>
+  </div>
+
+  <!-- Invite Sheet -->
+  <div class="overlay" id="inviteModal">
+    <div class="sheet">
+      <h2>가족 초대하기</h2>
+      <p>방에 들어온 누구나 가족을 초대할 수 있어요. 아래 코드를 가족에게 전달하면 바로 들어올 수 있습니다.</p>
+      <div class="invite-box">
+        <div class="invite-code" id="inviteCodeText">생성 중...</div>
+        <div style="margin-top:8px; font-size:12px; color:var(--text-muted); user-select:text;" id="inviteMsgText">코드를 길게 눌러 복사하세요</div>
+        <button class="pill-btn primary" id="copyInviteBtn" type="button" style="margin-top:12px;">코드 복사</button>
+      </div>
+      <div class="sheet-actions">
+        <button class="btn secondary" id="closeInviteBtn" type="button">닫기</button>
+        <button class="btn primary" id="regenInviteBtn" type="button">새 코드 발급</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 이모티콘 스토어 -->
+  <section class="store" id="store" aria-hidden="true" aria-label="이모티콘 스토어">
+    <div class="store-inner">
+      <div class="store-top">
+        <button class="icon-btn" id="storeClose" type="button" aria-label="닫기">←</button>
+        <div class="store-title">이모티콘 스토어<small id="storeSub">AI 작가들의 이모티콘을 무료로</small></div>
+      </div>
+      <div class="tabs">
+        <button class="tab on" data-tab="store" type="button">스토어</button>
+        <button class="tab" data-tab="mine" id="mineTab" type="button">내 이모티콘 <span class="cnt" id="mineCount"></span></button>
+      </div>
+      <div class="store-body" id="storeBody"></div>
+    </div>
+  </section>
+
+  <div class="toast" id="toastEl"></div>
+
+  <!-- 사진·동영상·파일 전체 화면 뷰어 -->
+  <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="첨부 파일 보기">
+    <div class="viewer-top">
+      <div class="vt-name" id="viewerName">사진</div>
+      <div class="vt-meta" id="viewerMeta"></div>
+      <button class="viewer-close" id="viewerClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="viewer-stage" id="viewerStage"></div>
+    <div class="viewer-actions">
+      <a class="v-btn primary" id="viewerSave" download hidden>저장</a>
+      <button class="v-btn" id="viewerCloseBtn" type="button">닫기</button>
+    </div>
+  </div>
+
+  <!-- 손그림 이모티콘은 /api/stickers/img/<pack>/<expr> 의 256×256 투명 WebP 로 내려온다 -->
+  <script>
+    (function () {
+      "use strict";
+
+      var COLORS = ["#FF7A3D", "#2E9E72", "#3B82F6", "#A855F7", "#EC4899", "#D97706"];
+      var CAT_KEY = "rotalk.catalog.v1";
+
+      var state = {
+        joined: false,
+        lastId: 0,
+        pollTimer: null,
+        lastDateKey: "",
+        catalog: null,
+        catAt: 0,
+        catFetching: null,
+        packMap: {},
+        mine: new Set(),
+        mineList: [],
+        mineLoaded: false,
+        tab: "store",
+        detail: null,
+        heroExpr: "love",
+        trayOpen: false
+      };
+
+      /* ── 독립 세션 (피클 X-User 헤더 대신 자체 토큰) ─────
+         서버가 발급한 토큰을 localStorage 에 두고 모든 API 호출에
+         Authorization: Bearer 로 실어 보낸다. */
+      var TOKEN_KEY = "rotalk.token.v1";
+      var token = "";
+      try { token = localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { token = ""; }
+
+      function setToken(t) {
+        token = t || "";
+        try {
+          if (token) localStorage.setItem(TOKEN_KEY, token);
+          else localStorage.removeItem(TOKEN_KEY);
+        } catch (e) {}
+      }
+
+      function lostSession() {
+        state.joined = false;
+        setToken("");
+        stopPolling();
+        openProfileModal(true);
+        showToast("다시 입장해 주세요.");
+      }
+
+      var rawFetch = window.fetch.bind(window);
+      function apiFetch(input, init) {
+        var opts = init ? Object.assign({}, init) : {};
+        var headers = Object.assign({}, opts.headers || {});
+        if (token) headers["Authorization"] = "Bearer " + token;
+        opts.headers = headers;
+        if (typeof input === "string" && input.charAt(0) !== "/" && input.charAt(0) !== "h") {
+          input = "/" + input;
+        }
+        return rawFetch(input, opts).then(function (res) {
+          if (res.status === 401 && state.joined) lostSession();
+          return res;
+        });
+      }
+      window.fetch = apiFetch;
+
+      var EXPR_LABEL = { love: "사랑", cheer: "응원", laugh: "웃음", best: "최고", wow: "놀람", sleep: "잘자" };
+
+      /* 이모티콘 모션: 화면에 보이는 스티커만 anim 클래스로 움직인다 (렌더링 부하 최소화) */
+      var animIO = null;
+      function setupAnimIO() {
+        if (animIO || typeof IntersectionObserver === "undefined") return;
+        animIO = new IntersectionObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            entries[i].target.classList.toggle("anim", entries[i].isIntersecting);
+          }
+        }, { rootMargin: "120px 0px" });
+      }
+      function animateSticker(node) {
+        if (!node) return;
+        node.classList.add("anim");
+        setupAnimIO();
+        if (animIO) animIO.observe(node);
+      }
+
+      var messagesEl = document.getElementById("messagesEl");
+      var emptyState = document.getElementById("emptyState");
+      var msgInput = document.getElementById("msgInput");
+      var sendBtn = document.getElementById("sendBtn");
+      var composerForm = document.getElementById("composerForm");
+      var emojiBtn = document.getElementById("emojiBtn");
+      var tray = document.getElementById("tray");
+      var trayBody = document.getElementById("trayBody");
+      var trayStoreBtn = document.getElementById("trayStoreBtn");
+
+      var profileModal = document.getElementById("profileModal");
+      var profileTitle = document.getElementById("profileTitle");
+      var profileDesc = document.getElementById("profileDesc");
+      var nickInput = document.getElementById("nickInput");
+      var colorPicker = document.getElementById("colorPicker");
+      var saveProfileBtn = document.getElementById("saveProfileBtn");
+      var cancelProfileBtn = document.getElementById("cancelProfileBtn");
+
+      var inviteModal = document.getElementById("inviteModal");
+      var inviteBtn = document.getElementById("inviteBtn");
+      var profileBtn = document.getElementById("profileBtn");
+      var inviteCodeText = document.getElementById("inviteCodeText");
+      var inviteMsgText = document.getElementById("inviteMsgText");
+      var closeInviteBtn = document.getElementById("closeInviteBtn");
+      var regenInviteBtn = document.getElementById("regenInviteBtn");
+      var toastEl = document.getElementById("toastEl");
+
+      var storeEl = document.getElementById("store");
+      var storeBody = document.getElementById("storeBody");
+      var storeSub = document.getElementById("storeSub");
+      var storeBtn = document.getElementById("storeBtn");
+      var storeClose = document.getElementById("storeClose");
+      var mineTab = document.getElementById("mineTab");
+      var mineCount = document.getElementById("mineCount");
+
+      var toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2400);
+      }
+
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+      }
+
+      /* ── 사진·동영상·파일 ─────────────────────────────────
+         업로드: init → chunk(96KB) → complete → 메시지 전송
+         다운로드: chunk 를 이어받아 Blob 으로 조립 (화면에 보일 때만) */
+      var UPLOAD_CHUNK = 96 * 1024;
+      var MAX_UPLOAD = 20 * 1024 * 1024;
+      var THUMB_MAX_CHARS = 11000;
+      var mediaCache = new Map();
+      var viewerMsg = null;
+
+      var attachBtn = document.getElementById("attachBtn");
+      var attachMenu = document.getElementById("attachMenu");
+      var pickImage = document.getElementById("pickImage");
+      var pickVideo = document.getElementById("pickVideo");
+      var pickFile = document.getElementById("pickFile");
+      var viewerEl = document.getElementById("viewer");
+      var viewerName = document.getElementById("viewerName");
+      var viewerMeta = document.getElementById("viewerMeta");
+      var viewerStage = document.getElementById("viewerStage");
+      var viewerSave = document.getElementById("viewerSave");
+      var viewerClose = document.getElementById("viewerClose");
+      var viewerCloseBtn = document.getElementById("viewerCloseBtn");
+
+      function formatSize(n) {
+        n = Number(n) || 0;
+        if (n < 1024) return n + " B";
+        if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB";
+        return (n / (1024 * 1024)).toFixed(1) + " MB";
+      }
+
+      function fileIcon(name) {
+        var ext = String(name || "").split(".").pop().toLowerCase();
+        if (ext === "pdf") return "📕";
+        if (/^(doc|docx|hwp|hwpx|txt|rtf|odt)$/.test(ext)) return "📄";
+        if (/^(xls|xlsx|csv|numbers)$/.test(ext)) return "📊";
+        if (/^(ppt|pptx|key)$/.test(ext)) return "📽️";
+        if (/^(zip|7z|rar|tar|gz)$/.test(ext)) return "🗜️";
+        if (/^(mp3|m4a|wav|flac|aac|ogg)$/.test(ext)) return "🎵";
+        if (/^(mp4|mov|m4v|webm|avi|mkv)$/.test(ext)) return "🎬";
+        if (/^(jpg|jpeg|png|gif|webp|heic|heif)$/.test(ext)) return "🖼️";
+        return "📎";
+      }
+
+      /* ── 조각 다운로드 / Blob 캐시 ───────────────────── */
+      function downloadChunks(mid, chunks, onProgress) {
+        return new Promise(function (resolve, reject) {
+          var parts = [];
+          var total = Math.max(1, chunks || 1);
+          var i = 0;
+          function next() {
+            if (i >= total) { resolve(parts); return; }
+            fetch("api/media/" + mid + "/chunk/" + i)
+              .then(function (r) {
+                if (!r.ok) throw new Error("chunk");
+                return r.arrayBuffer();
+              })
+              .then(function (buf) {
+                parts.push(buf);
+                i++;
+                if (onProgress) onProgress(i / total);
+                next();
+              })
+              .catch(reject);
+          }
+          next();
+        });
+      }
+
+      function fetchMedia(msg) {
+        var mid = msg.media_id;
+        var hit = mediaCache.get(mid);
+        if (hit && hit.promise) return hit.promise;
+        var rec = { promise: null, url: "", blob: null };
+        rec.promise = downloadChunks(mid, msg.media_chunks).then(function (parts) {
+          var blob = new Blob(parts, { type: msg.media_mime || "application/octet-stream" });
+          rec.blob = blob;
+          rec.url = URL.createObjectURL(blob);
+          return rec;
+        }).catch(function (err) {
+          mediaCache.delete(mid);
+          throw err;
+        });
+        mediaCache.set(mid, rec);
+        return rec.promise;
+      }
+
+      function cacheBlob(mid, blob, mime) {
+        if (!mid || !blob) return;
+        try {
+          var typed = mime ? new Blob([blob], { type: mime }) : blob;
+          var rec = { promise: null, url: URL.createObjectURL(typed), blob: typed };
+          rec.promise = Promise.resolve(rec);
+          mediaCache.set(mid, rec);
+        } catch (e) {}
+      }
+
+      /* ── 메시지 속 미디어 표시 ─────────────────────── */
+      var lazyIO = null;
+
+      function loadLazyImage(img) {
+        var mid = img.getAttribute("data-lazy-media");
+        if (!mid) return;
+        var chunks = parseInt(img.getAttribute("data-lazy-chunks"), 10) || 0;
+        var mime = img.getAttribute("data-lazy-mime") || "";
+        img.removeAttribute("data-lazy-media");
+        fetchMedia({ media_id: mid, media_chunks: chunks, media_mime: mime }).then(function (rec) {
+          img.src = rec.url;
+          img.classList.remove("loading");
+        }).catch(function () {
+          img.classList.remove("loading");
+        });
+      }
+
+      function observeLazyMedia() {
+        var nodes = messagesEl.querySelectorAll("img[data-lazy-media]");
+        if (!nodes.length) return;
+        if (typeof IntersectionObserver === "undefined") {
+          for (var k = 0; k < nodes.length; k++) loadLazyImage(nodes[k]);
+          return;
+        }
+        if (!lazyIO) {
+          lazyIO = new IntersectionObserver(function (entries) {
+            for (var i = 0; i < entries.length; i++) {
+              if (entries[i].isIntersecting) {
+                lazyIO.unobserve(entries[i].target);
+                loadLazyImage(entries[i].target);
+              }
+            }
+          }, { root: messagesEl, rootMargin: "300px 0px" });
+        }
+        for (var j = 0; j < nodes.length; j++) lazyIO.observe(nodes[j]);
+      }
+
+      function imageNode(msg) {
+        var img = document.createElement("img");
+        img.className = "media-img" + (msg.thumb ? "" : " loading");
+        img.alt = msg.media_name || "사진";
+        img.decoding = "async";
+        if (msg.thumb) img.src = msg.thumb;
+        else {
+          img.setAttribute("data-lazy-media", msg.media_id);
+          img.setAttribute("data-lazy-chunks", msg.media_chunks || 0);
+          img.setAttribute("data-lazy-mime", msg.media_mime || "");
+          img.setAttribute("data-lazy-name", msg.media_name || "");
+        }
+        img.addEventListener("click", function (e) {
+          e.stopPropagation();
+          openViewer(msg);
+        });
+        return img;
+      }
+
+      function cardNode(msg, kind) {
+        var card = el("div", "media-card");
+        var ico = el("div", "mc-ico");
+        if (kind === "video" && msg.thumb) {
+          var pim = document.createElement("img");
+          pim.src = msg.thumb;
+          pim.alt = "";
+          ico.appendChild(pim);
+          ico.appendChild(el("span", "mc-play", "▶"));
+        } else {
+          ico.textContent = kind === "video" ? "🎬" : fileIcon(msg.media_name);
+        }
+        card.appendChild(ico);
+
+        var body = el("div", "mc-body");
+        body.appendChild(el("div", "mc-name", msg.media_name || (kind === "video" ? "동영상" : "파일")));
+        body.appendChild(el("div", "mc-meta", (kind === "video" ? "동영상 · " : "") + formatSize(msg.media_size)));
+        card.appendChild(body);
+
+        var save = document.createElement("a");
+        save.className = "mc-save";
+        save.textContent = "⤓";
+        save.download = msg.media_name || "download";
+        save.href = "#";
+        save.setAttribute("aria-label", "저장");
+        save.addEventListener("click", function (e) {
+          if (save.getAttribute("data-ready") === "1") return;
+          e.stopPropagation();
+          e.preventDefault();
+          showToast("파일을 준비하는 중이에요...");
+          fetchMedia(msg).then(function (rec) {
+            save.href = rec.url;
+            save.setAttribute("data-ready", "1");
+            try { save.click(); } catch (err) {}
+          }).catch(function () { showToast("파일을 불러오지 못했어요."); });
+        });
+        card.appendChild(save);
+
+        card.addEventListener("click", function () {
+          if (kind === "video") { openViewer(msg); return; }
+          if (save.getAttribute("data-ready") === "1") {
+            try { save.click(); } catch (e) {}
+            return;
+          }
+          showToast("파일을 준비하는 중이에요...");
+          fetchMedia(msg).then(function (rec) {
+            save.href = rec.url;
+            save.setAttribute("data-ready", "1");
+            try { save.click(); } catch (e) {}
+          }).catch(function () { showToast("파일을 불러오지 못했어요."); });
+        });
+        return card;
+      }
+
+      /* ── 전체 화면 뷰어 ─────────────────────────────── */
+      function openViewer(msg) {
+        viewerMsg = msg;
+        viewerName.textContent = msg.media_name || (msg.msg_type === "video" ? "동영상" : "사진");
+        viewerMeta.textContent = formatSize(msg.media_size) + (msg.msg_type === "video" ? " · 동영상" : "");
+        viewerSave.hidden = true;
+        viewerSave.removeAttribute("download");
+        viewerStage.innerHTML = "";
+        viewerStage.appendChild(el("div", "v-note", "불러오는 중이에요..."));
+        viewerEl.classList.add("open");
+        fetchMedia(msg).then(function (rec) {
+          if (viewerMsg !== msg) return;
+          viewerStage.innerHTML = "";
+          if (msg.msg_type === "video") {
+            var v = document.createElement("video");
+            v.src = rec.url;
+            v.controls = true;
+            v.playsInline = true;
+            v.setAttribute("playsinline", "");
+            v.setAttribute("webkit-playsinline", "");
+            viewerStage.appendChild(v);
+            try {
+              var p = v.play();
+              if (p && p.catch) p.catch(function () {});
+            } catch (e) {}
+          } else {
+            var im = document.createElement("img");
+            im.src = rec.url;
+            im.alt = msg.media_name || "사진";
+            viewerStage.appendChild(im);
+          }
+          viewerSave.href = rec.url;
+          if (msg.media_name) viewerSave.setAttribute("download", msg.media_name);
+          viewerSave.hidden = false;
+        }).catch(function () {
+          if (viewerMsg !== msg) return;
+          viewerStage.innerHTML = "";
+          viewerStage.appendChild(el("div", "v-note", "파일을 불러오지 못했어요.\n잠시 후 다시 시도해 주세요."));
+        });
+      }
+
+      function closeViewer() {
+        viewerEl.classList.remove("open");
+        viewerStage.innerHTML = "";
+        viewerSave.hidden = true;
+        viewerMsg = null;
+      }
+
+      viewerClose.addEventListener("click", closeViewer);
+      viewerCloseBtn.addEventListener("click", closeViewer);
+      viewerEl.addEventListener("click", function (e) {
+        if (e.target === viewerEl) closeViewer();
+      });
+
+      /* ── 첨부 메뉴와 업로드 ─────────────────────────── */
+      function openAttach() {
+        closeTray();
+        attachMenu.classList.add("open");
+        attachBtn.classList.add("on");
+        attachBtn.setAttribute("aria-expanded", "true");
+      }
+
+      function closeAttach() {
+        attachMenu.classList.remove("open");
+        attachBtn.classList.remove("on");
+        attachBtn.setAttribute("aria-expanded", "false");
+      }
+
+      function toggleAttach() {
+        if (attachMenu.classList.contains("open")) closeAttach();
+        else openAttach();
+      }
+
+      attachBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleAttach();
+      });
+
+      attachMenu.addEventListener("click", function (e) { e.stopPropagation(); });
+
+      var attachItems = attachMenu.querySelectorAll("button[data-kind]");
+      for (var ai = 0; ai < attachItems.length; ai++) {
+        (function (btn) {
+          btn.addEventListener("click", function () {
+            var kind = btn.getAttribute("data-kind");
+            closeAttach();
+            if (kind === "image") { pickImage.value = ""; pickImage.click(); }
+            else if (kind === "video") { pickVideo.value = ""; pickVideo.click(); }
+            else { pickFile.value = ""; pickFile.click(); }
+          });
+        })(attachItems[ai]);
+      }
+
+      document.addEventListener("click", function (e) {
+        if (!attachMenu.classList.contains("open")) return;
+        if (attachMenu.contains(e.target) || attachBtn.contains(e.target)) return;
+        closeAttach();
+      });
+
+      pickImage.addEventListener("change", function () {
+        var f = pickImage.files && pickImage.files[0];
+        pickImage.value = "";
+        if (f) startUpload("image", f);
+      });
+      pickVideo.addEventListener("change", function () {
+        var f = pickVideo.files && pickVideo.files[0];
+        pickVideo.value = "";
+        if (f) startUpload("video", f);
+      });
+      pickFile.addEventListener("change", function () {
+        var f = pickFile.files && pickFile.files[0];
+        pickFile.value = "";
+        if (f) startUpload("file", f);
+      });
+
+      function blobToB64(blob) {
+        return new Promise(function (resolve, reject) {
+          var fr = new FileReader();
+          fr.onload = function () {
+            var s = String(fr.result || "");
+            var idx = s.indexOf(",");
+            if (idx < 0) { reject(new Error("read")); return; }
+            resolve(s.slice(idx + 1));
+          };
+          fr.onerror = function () { reject(new Error("read")); };
+          fr.readAsDataURL(blob);
+        });
+      }
+
+      function loadImageEl(file) {
+        return new Promise(function (resolve, reject) {
+          var url = URL.createObjectURL(file);
+          var img = new Image();
+          var done = false;
+          img.onload = function () {
+            if (done) return;
+            done = true;
+            resolve({ img: img, url: url });
+          };
+          img.onerror = function () {
+            if (done) return;
+            done = true;
+            try { URL.revokeObjectURL(url); } catch (e) {}
+            reject(new Error("decode"));
+          };
+          img.src = url;
+        });
+      }
+
+      function drawThumb(img, max, quality) {
+        try {
+          var w = img.naturalWidth || img.width;
+          var h = img.naturalHeight || img.height;
+          if (!w || !h) return "";
+          var sc = Math.min(1, max / Math.max(w, h));
+          var c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(w * sc));
+          c.height = Math.max(1, Math.round(h * sc));
+          var ctx = c.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          return c.toDataURL("image/jpeg", quality || 0.55);
+        } catch (e) { return ""; }
+      }
+
+      /* 사진: 긴 변 1600px·JPEG 0.82 로 줄이고 160px 썸네일을 만든다. GIF는 원본 유지. */
+      function prepareImage(file) {
+        return new Promise(function (resolve, reject) {
+          loadImageEl(file).then(function (loaded) {
+            var img = loaded.img;
+            var thumb = drawThumb(img, 160, 0.55);
+            var isGif = /gif/i.test(file.type || "") || /\.gif$/i.test(file.name || "");
+            if (isGif) {
+              try { URL.revokeObjectURL(loaded.url); } catch (e) {}
+              resolve({ blob: file, mime: file.type || "image/gif", thumb: thumb });
+              return;
+            }
+            var w = img.naturalWidth || img.width;
+            var h = img.naturalHeight || img.height;
+            if (!w || !h) {
+              try { URL.revokeObjectURL(loaded.url); } catch (e) {}
+              reject(new Error("empty"));
+              return;
+            }
+            var sc = Math.min(1, 1600 / Math.max(w, h));
+            var nw = Math.max(1, Math.round(w * sc));
+            var nh = Math.max(1, Math.round(h * sc));
+            var c = document.createElement("canvas");
+            c.width = nw;
+            c.height = nh;
+            var ctx = c.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, nw, nh);
+            ctx.drawImage(img, 0, 0, nw, nh);
+            try { URL.revokeObjectURL(loaded.url); } catch (e) {}
+            if (file.type === "image/jpeg" && file.size <= 600 * 1024) {
+              resolve({ blob: file, mime: file.type, thumb: thumb });
+              return;
+            }
+            if (c.toBlob) {
+              c.toBlob(function (b) {
+                if (b) resolve({ blob: b, mime: "image/jpeg", thumb: thumb });
+                else resolve({ blob: file, mime: file.type || "image/jpeg", thumb: thumb });
+              }, "image/jpeg", 0.82);
+            } else {
+              resolve({ blob: file, mime: file.type || "image/jpeg", thumb: thumb });
+            }
+          }).catch(reject);
+        });
+      }
+
+      /* 동영상 카드용 첫 장면 썸네일 (10프레임) — 실패하면 아이콘 카드로 */
+      function videoThumb(file) {
+        return new Promise(function (resolve) {
+          var url = URL.createObjectURL(file);
+          var v = document.createElement("video");
+          var finished = false;
+          v.muted = true;
+          v.playsInline = true;
+          v.preload = "metadata";
+          v.setAttribute("muted", "");
+          v.setAttribute("playsinline", "");
+          function capture() {
+            try {
+              var w = v.videoWidth || 0;
+              var h = v.videoHeight || 0;
+              if (!w || !h) return "";
+              var sc = Math.min(1, 160 / Math.max(w, h));
+              var c = document.createElement("canvas");
+              c.width = Math.max(1, Math.round(w * sc));
+              c.height = Math.max(1, Math.round(h * sc));
+              c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+              return c.toDataURL("image/jpeg", 0.55);
+            } catch (e) { return ""; }
+          }
+          function finish(value) {
+            if (finished) return;
+            finished = true;
+            try { URL.revokeObjectURL(url); } catch (e) {}
+            resolve(value || "");
+          }
+          v.addEventListener("loadeddata", function () {
+            try {
+              v.currentTime = Math.min(0.2, (v.duration || 1) / 4);
+            } catch (e) { finish(capture()); }
+          });
+          v.addEventListener("seeked", function () { finish(capture()); });
+          v.addEventListener("error", function () { finish(""); });
+          setTimeout(function () { finish(capture()); }, 3000);
+          v.src = url;
+        });
+      }
+
+      function startUpload(kind, file) {
+        if (!state.joined) { openProfileModal(true); return; }
+        if (!file) return;
+        if (file.size > MAX_UPLOAD) {
+          showToast("20MB까지 보낼 수 있어요. (이 파일 " + formatSize(file.size) + ")");
+          return;
+        }
+        closeTray();
+        var name = file.name || (kind === "image" ? "사진.jpg" : kind === "video" ? "동영상.mp4" : "파일");
+        if (kind === "image") {
+          prepareImage(file).then(function (r) {
+            sendMedia("image", r.blob, name, r.mime, r.thumb);
+          }).catch(function () {
+            sendMedia("file", file, name, file.type || "application/octet-stream", "");
+          });
+        } else if (kind === "video") {
+          videoThumb(file).then(function (thumb) {
+            sendMedia("video", file, name, file.type || "video/mp4", thumb);
+          });
+        } else {
+          sendMedia("file", file, name, file.type || "application/octet-stream", "");
+        }
+      }
+
+      function showUploadCard(name, kind) {
+        var card = el("div", "up-card");
+        card.appendChild(el("div", "up-ico", kind === "image" ? "🖼️" : kind === "video" ? "🎬" : "📎"));
+        var body = el("div", "up-body");
+        body.appendChild(el("div", "up-name", name));
+        var bar = el("div", "up-bar");
+        var fill = document.createElement("i");
+        bar.appendChild(fill);
+        body.appendChild(bar);
+        card.appendChild(body);
+        var pct = el("div", "up-pct", "0%");
+        card.appendChild(pct);
+        card._fill = fill;
+        card._pct = pct;
+        messagesEl.appendChild(card);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+        return card;
+      }
+
+      function setUploadCard(card, pct) {
+        if (!card || !card._fill) return;
+        var p = Math.max(0, Math.min(100, Math.round(pct)));
+        card._fill.style.width = p + "%";
+        card._pct.textContent = p + "%";
+      }
+
+      function removeUploadCard(card) {
+        if (card && card.parentNode) card.parentNode.removeChild(card);
+      }
+
+      function uploadChunks(mid, blob, chunks, onProgress) {
+        return new Promise(function (resolve, reject) {
+          var i = 0;
+          function next() {
+            if (i >= chunks) { resolve(true); return; }
+            var start = i * UPLOAD_CHUNK;
+            var end = Math.min(blob.size, start + UPLOAD_CHUNK);
+            var index = i;
+            blobToB64(blob.slice(start, end)).then(function (b64) {
+              return fetch("api/media/chunk", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ media_id: mid, index: index, data: b64 })
+              }).then(function (r) { return r.json(); });
+            }).then(function (d) {
+              if (!d || !d.ok) throw new Error((d && d.error) || "조각을 올리지 못했어요.");
+              i++;
+              if (onProgress) onProgress((i / chunks) * 100);
+              next();
+            }).catch(reject);
+          }
+          next();
+        });
+      }
+
+      function sendMedia(kind, blob, name, mime, thumb) {
+        if (!blob || !blob.size) { showToast("빈 파일은 보낼 수 없어요."); return; }
+        if (blob.size > MAX_UPLOAD) { showToast("20MB까지 보낼 수 있어요."); return; }
+        if (thumb && thumb.length > THUMB_MAX_CHARS) thumb = "";
+        var total = blob.size;
+        var chunks = Math.max(1, Math.ceil(total / UPLOAD_CHUNK));
+        var card = showUploadCard(name, kind);
+        var mediaId = "";
+        fetch("api/media/init", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            media_type: kind,
+            file_name: name,
+            mime_type: mime,
+            total_size: total,
+            total_chunks: chunks
+          })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (!d || !d.ok) throw new Error((d && d.error) || "업로드를 시작하지 못했어요.");
+          mediaId = d.media_id;
+          return uploadChunks(mediaId, blob, chunks, function (pct) { setUploadCard(card, pct); });
+        }).then(function () {
+          return fetch("api/media/complete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ media_id: mediaId })
+          }).then(function (r) { return r.json(); });
+        }).then(function (d) {
+          if (!d || !d.ok) throw new Error((d && d.error) || "업로드를 마치지 못했어요.");
+          return fetch("api/messages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ msg_type: kind, media_id: mediaId, thumb: thumb })
+          }).then(function (r) { return r.json(); });
+        }).then(function (d) {
+          removeUploadCard(card);
+          if (!d || !d.ok) throw new Error((d && d.error) || "전송하지 못했어요.");
+          cacheBlob(mediaId, blob, mime);
+          if (d.message && d.message.id > state.lastId) {
+            state.lastId = d.message.id;
+            appendMessage(d.message);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+          }
+        }).catch(function (err) {
+          removeUploadCard(card);
+          showToast((err && err.message) || "전송하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        });
+      }
+
+      /* ── 이모티콘 카탈로그 (지연 로딩 + 캐시) ───────────── */
+      function applyCatalog(cat) {
+        state.catalog = cat;
+        state.packMap = {};
+        (cat.packs || []).forEach(function (p) { state.packMap[p.key] = p; });
+        var total = (cat.packs || []).length * (cat.expr || []).length;
+        storeSub.textContent = "AI 작가 " + (cat.packs || []).length + "인 · " + total + "개 무료";
+      }
+
+      function readCatalogCache() {
+        try {
+          var raw = localStorage.getItem(CAT_KEY);
+          if (!raw) return null;
+          var o = JSON.parse(raw);
+          if (!o || !o.data || !o.data.packs) return null;
+          if (Date.now() - (o.at || 0) > 7 * 86400000) return null;
+          state.catAt = o.at || 0;
+          return o.data;
+        } catch (e) { return null; }
+      }
+
+      function fetchCatalog() {
+        if (state.catFetching) return state.catFetching;
+        state.catFetching = fetch("api/stickers/packs")
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            state.catFetching = null;
+            if (!d || !d.ok || !d.packs) return state.catalog;
+            var changed = !state.catalog || state.catalog.version !== d.version;
+            applyCatalog(d);
+            state.catAt = Date.now();
+            try { localStorage.setItem(CAT_KEY, JSON.stringify({ at: state.catAt, data: d })); } catch (e) {}
+            if (changed && storeEl.classList.contains("open")) renderStore();
+            return state.catalog;
+          })
+          .catch(function () { state.catFetching = null; return state.catalog; });
+        return state.catFetching;
+      }
+
+      function ensureCatalog() {
+        if (state.catalog) {
+          if (Date.now() - state.catAt > 6 * 3600000) fetchCatalog();
+          return Promise.resolve(state.catalog);
+        }
+        var cached = readCatalogCache();
+        if (cached) { applyCatalog(cached); fetchCatalog(); return Promise.resolve(cached); }
+        return fetchCatalog().then(function (c) { return c; });
+      }
+
+      /* 스티커 파일은 페이지 폴더에 함께 올린 정적 WebP — 가족과 같이 쓸 때도 그대로 서빙된다.
+         api/stickers/img/... 는 같은 파일을 백엔드에서 내려주는 예비 경로.
+         그림을 갈아 끼울 때는 파일 이름을 바꿔 올려야 브라우저 캐시에 묻히지 않는다. */
+      function stickerUrl(packKey, expr) {
+        return "stickers_img/" + packKey + "_" + (expr || "love") + ".webp";
+      }
+
+      function stickerApiUrl(packKey, expr) {
+        return "api/stickers/img/" + encodeURIComponent(packKey) + "/" + encodeURIComponent(expr || "love");
+      }
+
+      /* 카탈로그가 아직 없어도 그림 주소는 만들 수 있다 — 메시지의 sticker_id(pack:expr)만 있으면 된다. */
+      function artNode(pack, expr, cls, animated) {
+        var key = pack && pack.key ? pack.key : String(pack || "");
+        var title = pack && pack.title ? pack.title : key;
+        var w = el("span", "sti-wrap expr-" + expr + (cls ? " " + cls : ""));
+        w.setAttribute("role", "img");
+        w.setAttribute("aria-label", title + " " + (EXPR_LABEL[expr] || "") + " 이모티콘");
+        var img = document.createElement("img");
+        img.className = "sti-img";
+        img.src = stickerUrl(key, expr);
+        img.setAttribute("data-api", stickerApiUrl(key, expr));
+        img.alt = "";
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.draggable = false;
+        img.addEventListener("error", function () {
+          var fb = img.getAttribute("data-api");
+          if (fb) { img.removeAttribute("data-api"); img.src = fb; }
+        });
+        w.appendChild(img);
+        w.appendChild(el("span", "sti-fx"));
+        if (animated) animateSticker(w);
+        return w;
+      }
+
+      function artFromSid(sid, cls, animated) {
+        var parts = String(sid || "").split(":");
+        var pack = state.packMap[parts[0]] || { key: parts[0], title: parts[0] };
+        return artNode(pack, parts[1] || "love", cls, animated);
+      }
+
+      /* ── 내 이모티콘 ─────────────────────────────────────── */
+      function ensureMine(force) {
+        if (state.mineLoaded && !force) return Promise.resolve(state.mine);
+        return fetch("api/stickers/mine")
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d && d.ok) setMine(d.packs || []);
+            return state.mine;
+          })
+          .catch(function () { return state.mine; });
+      }
+
+      function setMine(list) {
+        state.mineList = list.slice();
+        state.mine = new Set(list);
+        state.mineLoaded = true;
+        updateMineCount();
+      }
+
+      function updateMineCount() {
+        mineCount.textContent = state.mineList.length ? state.mineList.length + "세트" : "";
+      }
+
+      function grabPack(pack, done) {
+        if (!state.joined) { openProfileModal(true); return; }
+        fetch("api/stickers/grab", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: pack.key })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (d && d.ok) {
+            setMine(d.packs || []);
+            showToast(pack.title + " 받았어요! 톡방에서 보내 보세요 😊");
+            if (done) done();
+            renderStore();
+            if (state.trayOpen) renderTray();
+          } else {
+            showToast((d && d.error) || "받지 못했어요.");
+          }
+        }).catch(function () { showToast("잠시 후 다시 시도해 주세요."); });
+      }
+
+      function dropPack(pack) {
+        fetch("api/stickers/drop", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: pack.key })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (d && d.ok) {
+            setMine(d.packs || []);
+            showToast(pack.title + " 세트를 내 이모티콘에서 뺐어요.");
+            renderStore();
+            if (state.trayOpen) renderTray();
+          } else {
+            showToast((d && d.error) || "삭제하지 못했어요.");
+          }
+        }).catch(function () { showToast("잠시 후 다시 시도해 주세요."); });
+      }
+
+      /* ── 스토어 화면 ─────────────────────────────────────── */
+      function weekLabel() {
+        var d = new Date();
+        return (d.getMonth() + 1) + "월 " + Math.ceil(d.getDate() / 7) + "주차";
+      }
+
+      function packRow(pack, mode) {
+        var row = el("div", "pack-row");
+        row.setAttribute("role", "button");
+        row.tabIndex = 0;
+        var artBox = el("div", "art");
+        artBox.appendChild(artNode(pack, "laugh", "", true));
+        row.appendChild(artBox);
+
+        var info = el("div", "info");
+        var au = el("div", "au");
+        au.appendChild(document.createTextNode(pack.author));
+        if (pack.new) au.appendChild(el("span", "badge-new inline", "NEW"));
+        info.appendChild(au);
+        info.appendChild(el("div", "nm", pack.title));
+        info.appendChild(el("div", "desc", pack.desc));
+        info.appendChild(el("div", "tags", (pack.tags || []).join(" ")));
+        row.appendChild(info);
+
+        var mine = state.mine.has(pack.key);
+        var act = el("button", "act", mine ? "받음 ✓" : "무료 받기");
+        act.type = "button";
+        if (mode === "mine") {
+          act.className = "act del";
+          act.textContent = "삭제";
+          act.addEventListener("click", function (e) { e.stopPropagation(); dropPack(pack); });
+        } else if (mine) {
+          act.className = "act mine";
+          act.addEventListener("click", function (e) { e.stopPropagation(); openDetail(pack.key); });
+        } else {
+          act.addEventListener("click", function (e) { e.stopPropagation(); grabPack(pack); });
+        }
+        row.appendChild(act);
+
+        function openIt() { openDetail(pack.key); }
+        row.addEventListener("click", openIt);
+        row.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openIt(); }
+        });
+        return row;
+      }
+
+      function renderStore() {
+        storeBody.innerHTML = "";
+        if (state.tab === "mine") { renderMineTab(); return; }
+        if (state.detail) { renderDetail(); return; }
+
+        if (!state.catalog) {
+          storeBody.appendChild(el("div", "mine-empty", "이모티콘을 불러오는 중이에요..."));
+          return;
+        }
+
+        var fresh = state.catalog.packs.filter(function (p) { return p.new; });
+        if (fresh.length) {
+          var head = el("div", "sec-title");
+          head.appendChild(el("h3", null, "이번 주 신작 출품"));
+          head.appendChild(el("span", null, weekLabel()));
+          storeBody.appendChild(head);
+
+          var strip = el("div", "new-strip");
+          fresh.forEach(function (p) {
+            var card = el("button", "new-card");
+            card.type = "button";
+            card.appendChild(el("span", "badge-new", "NEW"));
+            var box = el("div", "art");
+            box.style.background = "linear-gradient(160deg," + p.c1 + "66," + p.c3 + "22)";
+            box.appendChild(artNode(p, "cheer", "", true));
+            card.appendChild(box);
+            card.appendChild(el("div", "nm", p.title));
+            card.appendChild(el("div", "au", p.author));
+            card.addEventListener("click", function () { openDetail(p.key); });
+            strip.appendChild(card);
+          });
+          storeBody.appendChild(strip);
+        }
+
+        var head2 = el("div", "sec-title");
+        head2.appendChild(el("h3", null, "AI 작가 스토어"));
+        head2.appendChild(el("span", null, "무료 · 마음껏 받아요"));
+        storeBody.appendChild(head2);
+
+        state.catalog.packs.forEach(function (p) {
+          storeBody.appendChild(packRow(p, "store"));
+        });
+
+        var note = el("div", "note", "모든 이모티콘은 무료예요. 받은 세트는 내 이모티콘에서 언제든 삭제할 수 있어요.");
+        storeBody.appendChild(note);
+      }
+
+      function renderDetail() {
+        var pack = state.packMap[state.detail];
+        if (!pack) { state.detail = null; renderStore(); return; }
+
+        var back = el("button", "detail-back", "← 스토어");
+        back.type = "button";
+        back.addEventListener("click", function () { state.detail = null; renderStore(); });
+        storeBody.appendChild(back);
+
+        var hero = el("div", "detail-hero");
+        hero.appendChild(artNode(pack, state.heroExpr, "", true));
+        storeBody.appendChild(hero);
+
+        var head = el("div", "detail-head");
+        head.appendChild(el("h2", null, pack.title));
+        head.appendChild(el("span", "au", "by " + pack.author));
+        if (pack.new) head.appendChild(el("span", "badge-new inline", "NEW"));
+        storeBody.appendChild(head);
+
+        storeBody.appendChild(el("p", "detail-desc", pack.desc));
+        storeBody.appendChild(el("div", "detail-tags", (pack.tags || []).join(" ")));
+
+        var grid = el("div", "detail-6");
+        (state.catalog.expr || []).forEach(function (ex) {
+          var b = el("button", ex[0] === state.heroExpr ? "on" : "");
+          b.type = "button";
+          b.setAttribute("aria-label", ex[1]);
+          b.appendChild(artNode(pack, ex[0]));
+          b.addEventListener("click", function () {
+            state.heroExpr = ex[0];
+            hero.innerHTML = "";
+            hero.appendChild(artNode(pack, ex[0], "", true));
+            var kids = grid.children;
+            for (var i = 0; i < kids.length; i++) kids[i].className = "";
+            b.className = "on";
+          });
+          grid.appendChild(b);
+        });
+        storeBody.appendChild(grid);
+
+        var actions = el("div", "detail-actions");
+        var mine = state.mine.has(pack.key);
+        if (mine) {
+          var dropBtn = el("button", "btn secondary", "내 이모티콘에서 빼기");
+          dropBtn.type = "button";
+          dropBtn.addEventListener("click", function () { dropPack(pack); });
+          actions.appendChild(dropBtn);
+
+          var sendBtn2 = el("button", "btn primary", "톡방에서 보내기");
+          sendBtn2.type = "button";
+          sendBtn2.addEventListener("click", function () {
+            var sid = pack.key + ":" + state.heroExpr;
+            closeStore();
+            sendSticker(sid);
+          });
+          actions.appendChild(sendBtn2);
+        } else {
+          var grabBtn = el("button", "btn primary", "무료로 받기");
+          grabBtn.type = "button";
+          grabBtn.addEventListener("click", function () { grabPack(pack); });
+          actions.appendChild(grabBtn);
+        }
+        storeBody.appendChild(actions);
+        storeBody.appendChild(el("div", "note", "무료예요. 받은 뒤에도 언제든 삭제할 수 있고, 이미 보낸 이모티콘은 그대로 남아요."));
+      }
+
+      function renderMineTab() {
+        if (!state.catalog) {
+          storeBody.appendChild(el("div", "mine-empty", "이모티콘을 불러오는 중이에요..."));
+          return;
+        }
+        if (!state.mineList.length) {
+          var box = el("div", "mine-empty");
+          box.appendChild(el("div", "big", "🧺"));
+          box.appendChild(document.createTextNode("아직 받은 이모티콘이 없어요."));
+          box.appendChild(document.createElement("br"));
+          box.appendChild(document.createTextNode("스토어에서 무료로 받아 보세요."));
+          var go = el("button", "btn primary", "스토어 둘러보기");
+          go.type = "button";
+          go.addEventListener("click", function () { setTab("store"); });
+          box.appendChild(go);
+          storeBody.appendChild(box);
+          return;
+        }
+
+        var total = state.mineList.length * (state.catalog.expr || []).length;
+        var head = el("div", "sec-title");
+        head.appendChild(el("h3", null, "내 이모티콘 " + state.mineList.length + "세트"));
+        head.appendChild(el("span", null, total + "개 · 톡방 😊 버튼에서 바로 보내요"));
+        storeBody.appendChild(head);
+
+        state.mineList.forEach(function (key) {
+          var p = state.packMap[key];
+          if (!p) return;
+          storeBody.appendChild(packRow(p, "mine"));
+        });
+
+        storeBody.appendChild(el("div", "note", "삭제해도 이미 톡방에 올린 이모티콘은 그대로 보여요."));
+      }
+
+      function openDetail(key) {
+        state.tab = "store";
+        state.detail = key;
+        state.heroExpr = "love";
+        syncTabs();
+        renderStore();
+        storeBody.scrollTop = 0;
+      }
+
+      function setTab(tab) {
+        state.tab = tab;
+        state.detail = null;
+        syncTabs();
+        renderStore();
+        storeBody.scrollTop = 0;
+      }
+
+      function syncTabs() {
+        var tabs = storeEl.querySelectorAll(".tab");
+        for (var i = 0; i < tabs.length; i++) {
+          tabs[i].classList.toggle("on", tabs[i].getAttribute("data-tab") === state.tab);
+        }
+      }
+
+      function openStore(tab) {
+        state.tab = tab || "store";
+        state.detail = null;
+        closeTray();
+        closeAttach();
+        storeEl.classList.add("open");
+        storeEl.setAttribute("aria-hidden", "false");
+        syncTabs();
+        renderStore();
+        ensureCatalog().then(function () { return ensureMine(); }).then(function () {
+          renderStore();
+        });
+      }
+
+      function closeStore() {
+        storeEl.classList.remove("open");
+        storeEl.setAttribute("aria-hidden", "true");
+      }
+
+      /* ── 이모티콘 트레이 ─────────────────────────────────── */
+      function renderTray() {
+        trayBody.innerHTML = "";
+        if (!state.catalog) {
+          trayBody.appendChild(el("div", "tray-empty", "이모티콘을 불러오는 중이에요..."));
+          return;
+        }
+        if (!state.mineList.length) {
+          var box = el("div", "tray-empty");
+          box.appendChild(document.createTextNode("아직 받은 이모티콘이 없어요."));
+          box.appendChild(document.createElement("br"));
+          box.appendChild(document.createTextNode("스토어에서 무료로 받아 보세요."));
+          var go = el("button", "btn primary", "이모티콘 스토어");
+          go.type = "button";
+          go.addEventListener("click", function () { closeTray(); openStore("store"); });
+          box.appendChild(go);
+          trayBody.appendChild(box);
+          return;
+        }
+
+        state.mineList.forEach(function (key) {
+          var p = state.packMap[key];
+          if (!p) return;
+          var group = el("div", "tray-pack");
+          group.appendChild(el("span", "tray-pack-name", p.title + " · " + p.author));
+          var grid = el("div", "tray-grid");
+          (state.catalog.expr || []).forEach(function (ex) {
+            var sid = p.key + ":" + ex[0];
+            var b = el("button");
+            b.type = "button";
+            b.setAttribute("aria-label", p.title + " " + ex[1]);
+            b.appendChild(artNode(p, ex[0], "", true));
+            b.addEventListener("click", function () { sendSticker(sid); });
+            grid.appendChild(b);
+          });
+          group.appendChild(grid);
+          trayBody.appendChild(group);
+        });
+      }
+
+      function openTray() {
+        state.trayOpen = true;
+        tray.classList.add("open");
+        emojiBtn.classList.add("on");
+        emojiBtn.setAttribute("aria-expanded", "true");
+        ensureCatalog().then(function () { return ensureMine(); }).then(function () {
+          renderTray();
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        });
+        renderTray();
+      }
+
+      function closeTray() {
+        state.trayOpen = false;
+        tray.classList.remove("open");
+        emojiBtn.classList.remove("on");
+        emojiBtn.setAttribute("aria-expanded", "false");
+      }
+
+      emojiBtn.addEventListener("click", function () {
+        if (typeof closeAttach === "function") closeAttach();
+        if (state.trayOpen) closeTray(); else openTray();
+      });
+
+      trayStoreBtn.addEventListener("click", function () { closeTray(); openStore("store"); });
+      storeBtn.addEventListener("click", function () { openStore("store"); });
+      storeClose.addEventListener("click", closeStore);
+
+      var tabButtons = storeEl.querySelectorAll(".tab");
+      for (var t = 0; t < tabButtons.length; t++) {
+        (function (btn) {
+          btn.addEventListener("click", function () { setTab(btn.getAttribute("data-tab")); });
+        })(tabButtons[t]);
+      }
+
+      messagesEl.addEventListener("click", function () {
+        if (state.trayOpen) closeTray();
+      });
+
+      /* ── 메시지 ─────────────────────────────────────────── */
+      function formatTime(ts) {
+        var d = new Date(ts * 1000);
+        var h = d.getHours();
+        var m = String(d.getMinutes()).padStart(2, "0");
+        var ampm = h < 12 ? "오전" : "오후";
+        var hh = h % 12 === 0 ? 12 : h % 12;
+        return ampm + " " + hh + ":" + m;
+      }
+
+      function formatDateKey(ts) {
+        var d = new Date(ts * 1000);
+        return d.getFullYear() + "년 " + (d.getMonth() + 1) + "월 " + d.getDate() + "일";
+      }
+
+      function appendMessage(msg) {
+        if (emptyState && emptyState.parentNode === messagesEl) {
+          emptyState.style.display = "none";
+        }
+        var dateKey = formatDateKey(msg.created_at);
+        if (dateKey !== state.lastDateKey) {
+          state.lastDateKey = dateKey;
+          var sep = el("div", "date-sep", dateKey);
+          messagesEl.appendChild(sep);
+        }
+
+        var row = el("div", "msg-row " + (msg.is_mine ? "mine" : "other"));
+
+        if (!msg.is_mine) {
+          var av = el("div", "avatar");
+          av.style.background = msg.color || "#FF7A3D";
+          av.textContent = (msg.nickname || "?").slice(0, 1);
+          row.appendChild(av);
+        }
+
+        var col = el("div", "msg-col");
+
+        if (!msg.is_mine) {
+          col.appendChild(el("div", "msg-nick", msg.nickname));
+        }
+
+        var line = el("div", "msg-line");
+        var bubble = el("div", "bubble");
+        if (msg.msg_type === "sticker" && msg.sticker_id) {
+          bubble.className = "bubble sticker-bubble";
+          bubble.appendChild(artFromSid(msg.sticker_id, "", true));
+        } else if (msg.msg_type === "image" && msg.media_id) {
+          bubble.className = "bubble media-bubble";
+          bubble.appendChild(imageNode(msg));
+        } else if (msg.msg_type === "video" && msg.media_id) {
+          bubble.className = "bubble media-bubble";
+          bubble.appendChild(cardNode(msg, "video"));
+        } else if (msg.msg_type === "file" && msg.media_id) {
+          bubble.className = "bubble media-bubble";
+          bubble.appendChild(cardNode(msg, "file"));
+        } else {
+          bubble.textContent = msg.text;
+        }
+
+        line.appendChild(bubble);
+        line.appendChild(el("div", "msg-time", formatTime(msg.created_at)));
+        col.appendChild(line);
+        row.appendChild(col);
+        messagesEl.appendChild(row);
+        if (msg.msg_type === "image" && msg.media_id && !msg.thumb) observeLazyMedia();
+      }
+
+      function fetchMessages(initial) {
+        var url = initial ? "api/messages" : "api/messages?after_id=" + state.lastId;
+        fetch(url).then(function (res) {
+          if (!res.ok) return null;
+          return res.json();
+        }).then(function (data) {
+          if (!data) return;
+          var list = data.messages || [];
+          if (initial) {
+            messagesEl.innerHTML = "";
+            state.lastDateKey = "";
+            if (list.length === 0) {
+              messagesEl.appendChild(emptyState);
+              emptyState.style.display = "block";
+            }
+          }
+          var added = false;
+          list.forEach(function (m) {
+            if (m.id > state.lastId) {
+              state.lastId = m.id;
+              appendMessage(m);
+              added = true;
+            }
+          });
+          if (initial || added) {
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+            observeLazyMedia();
+          }
+        }).catch(function () {});
+      }
+
+      /* ── 프로필 / 입장 ─────────────────────────────────── */
+      function renderColorPicker() {
+        colorPicker.innerHTML = "";
+        COLORS.forEach(function (c) {
+          var btn = el("button", "color-dot" + (c === selectedColor ? " active" : ""));
+          btn.type = "button";
+          btn.style.background = c;
+          btn.addEventListener("click", function () {
+            selectedColor = c;
+            renderColorPicker();
+          });
+          colorPicker.appendChild(btn);
+        });
+      }
+
+      var selectedColor = COLORS[0];
+
+      function openProfileModal(firstTime) {
+        renderColorPicker();
+        if (firstTime) {
+          profileTitle.textContent = "로톡 입장하기";
+          profileDesc.textContent = "가족들이 알아볼 수 있는 이름을 정해 주세요. 방 인원수는 누구에게도 보이지 않아요.";
+          saveProfileBtn.textContent = "입장하기";
+          cancelProfileBtn.style.display = "none";
+          inviteCodeWrap.style.display = "block";
+        } else {
+          profileTitle.textContent = "내 프로필 바꾸기";
+          profileDesc.textContent = "로톡에서 보일 이름과 말풍선 색을 바꿀 수 있어요.";
+          saveProfileBtn.textContent = "저장하기";
+          cancelProfileBtn.style.display = "block";
+          inviteCodeWrap.style.display = "none";
+        }
+        profileModal.classList.add("open");
+      }
+
+      function checkMe() {
+        if (!token) { openProfileModal(true); return; }
+        fetch("api/me").then(function (res) {
+          if (res.status === 401) return null;   // 세션 만료 → 다시 입장
+          if (!res.ok) throw new Error("unavailable"); // 오프라인·서버 오류
+          return res.json();
+        }).then(function (data) {
+          if (data === null) { setToken(""); openProfileModal(true); return; }
+          if (!data || !data.joined) { openProfileModal(true); return; }
+          state.joined = true;
+          nickInput.value = data.nickname || "";
+          selectedColor = data.color || COLORS[0];
+          profileModal.classList.remove("open");
+          fetchMessages(true);
+          startPolling();
+          ensureMine();
+          if (/[?&]open=store/.test(location.search)) openStore("store");
+        }).catch(function () {
+          // 연결이 안 되면 토큰을 지우지 않는다 — 다시 연결되면 그대로 이어진다
+          showToast("연결을 확인해 주세요. 연결되면 대화가 이어져요.");
+        });
+      }
+
+      saveProfileBtn.addEventListener("click", function () {
+        var nickname = nickInput.value.trim();
+        if (!nickname) { showToast("이름을 입력해 주세요."); return; }
+
+        /* 이미 입장한 경우: 프로필만 바꿈 */
+        if (state.joined) {
+          fetch("api/join", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nickname: nickname, color: selectedColor })
+          }).then(function (res) { return res.json(); }).then(function (data) {
+            if (!data.ok) { showToast(data.error || "저장에 실패했어요."); return; }
+            profileModal.classList.remove("open");
+            showToast("프로필이 저장되었어요!");
+          }).catch(function () { showToast("잠시 후 다시 시도해 주세요."); });
+          return;
+        }
+
+        /* 첫 입장: 초대 코드(선택) + 닉네임 + 색 → 세션 토큰 발급 */
+        var code = (inviteCodeInput.value || "").trim().toUpperCase();
+        saveProfileBtn.disabled = true;
+        fetch("api/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ invite_code: code, nickname: nickname, color: selectedColor })
+        }).then(function (res) { return res.json(); }).then(function (data) {
+          if (!data.ok) { showToast(data.error || "입장에 실패했어요."); return; }
+          setToken(data.token);
+          state.joined = true;
+          profileModal.classList.remove("open");
+          fetchMessages(true);
+          startPolling();
+          ensureMine(true);
+          if (data.invite_code) {
+            showToast("새 방이 만들어졌어요!");
+            inviteModal.classList.add("open");
+            inviteCodeText.textContent = data.invite_code;
+            inviteMsgText.textContent = "우리 가족 톡방 'ROtalk(로톡)' 초대 코드: " + data.invite_code + " (길게 눌러 복사)";
+          } else {
+            showToast("입장했어요!");
+          }
+        }).catch(function () { showToast("잠시 후 다시 시도해 주세요."); })
+          .then(function () { saveProfileBtn.disabled = false; });
+      });
+
+      cancelProfileBtn.addEventListener("click", function () {
+        profileModal.classList.remove("open");
+      });
+
+      profileBtn.addEventListener("click", function () { openProfileModal(false); });
+
+      /* ── 초대 ───────────────────────────────────────────── */
+      function loadNewInviteCode() {
+        inviteCodeText.textContent = "생성 중...";
+        inviteMsgText.textContent = "코드를 길게 눌러 복사하세요";
+        fetch("api/invite", { method: "POST" }).then(function (res) { return res.json(); }).then(function (data) {
+          if (data.ok) {
+            inviteCodeText.textContent = data.code;
+            inviteMsgText.textContent = "우리 가족 톡방 'ROtalk(로톡)' 초대 코드: " + data.code + " (길게 눌러 복사)";
+          } else {
+            inviteCodeText.textContent = "오류";
+          }
+        }).catch(function () { inviteCodeText.textContent = "오류"; });
+      }
+
+      inviteBtn.addEventListener("click", function () {
+        if (!state.joined) { openProfileModal(true); return; }
+        inviteModal.classList.add("open");
+        loadNewInviteCode();
+      });
+
+      closeInviteBtn.addEventListener("click", function () { inviteModal.classList.remove("open"); });
+      regenInviteBtn.addEventListener("click", loadNewInviteCode);
+
+      /* 복사는 막혀 있는 브라우저가 많아서, 실패하면 길게 눌러 복사하도록 안내한다. */
+      copyInviteBtn.addEventListener("click", function () {
+        var code = (inviteCodeText.textContent || "").trim();
+        if (!/^RO-[0-9]{4}$/.test(code)) { showToast("코드를 먼저 발급해 주세요."); return; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(function () {
+            showToast("초대 코드를 복사했어요!");
+          }).catch(function () {
+            showToast("복사가 막혀 있어요. 코드를 길게 눌러 복사해 주세요.");
+          });
+        } else {
+          showToast("코드를 길게 눌러 복사해 주세요.");
+        }
+      });
+
+      /* ── 전송 ───────────────────────────────────────────── */
+      function sendSticker(sid) {
+        if (!state.joined) { openProfileModal(true); return; }
+        fetch("api/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ msg_type: "sticker", sticker_id: sid })
+        }).then(function (res) { return res.json(); }).then(function (data) {
+          if (data.ok && data.message) {
+            closeTray();
+            if (data.message.id > state.lastId) {
+              state.lastId = data.message.id;
+              appendMessage(data.message);
+              messagesEl.scrollTop = messagesEl.scrollHeight;
+            }
+          } else {
+            showToast(data.error || "보내지 못했어요.");
+          }
+        }).catch(function () { showToast("잠시 후 다시 시도해 주세요."); });
+      }
+
+      composerForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (!state.joined) { openProfileModal(true); return; }
+        var text = msgInput.value.trim();
+        if (!text) return;
+        sendBtn.disabled = true;
+        fetch("api/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: text })
+        }).then(function (res) { return res.json(); }).then(function (data) {
+          if (data.ok) {
+            msgInput.value = "";
+            msgInput.style.height = "auto";
+            if (data.message && data.message.id > state.lastId) {
+              state.lastId = data.message.id;
+              appendMessage(data.message);
+              messagesEl.scrollTop = messagesEl.scrollHeight;
+            }
+          } else {
+            showToast(data.error || "전송에 실패했어요.");
+          }
+        }).catch(function () {
+          showToast("잠시 후 다시 시도해 주세요.");
+        }).then(function () { sendBtn.disabled = false; });
+      });
+
+      msgInput.addEventListener("input", function () {
+        msgInput.style.height = "auto";
+        msgInput.style.height = Math.min(msgInput.scrollHeight, 110) + "px";
+      });
+
+      msgInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          composerForm.requestSubmit();
+        }
+      });
+
+      /* ── 실시간 갱신: 탭이 보이면 1.5초, 가려지면 5초 간격 ── */
+      function pollDelay() { return document.hidden ? 5000 : 1500; }
+
+      function stopPolling() {
+        if (state.pollTimer) { clearTimeout(state.pollTimer); state.pollTimer = null; }
+      }
+
+      function schedulePoll() {
+        stopPolling();
+        state.pollTimer = setTimeout(function () {
+          if (state.joined) fetchMessages(false);
+          schedulePoll();
+        }, pollDelay());
+      }
+
+      function startPolling() { schedulePoll(); }
+
+      document.addEventListener("visibilitychange", function () {
+        if (!state.joined) return;
+        if (!document.hidden) fetchMessages(false);
+        schedulePoll();
+      });
+
+      /* ── PWA: 앱 설치 + 서비스 워커 ───────────────────── */
+      var deferredPrompt = null;
+
+      function isStandalone() {
+        return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+          window.navigator.standalone === true;
+      }
+
+      function showInstallBar(show) {
+        if (!installBar || isStandalone()) { if (installBar) installBar.hidden = true; return; }
+        installBar.hidden = !show;
+      }
+
+      window.addEventListener("beforeinstallprompt", function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+        showInstallBar(true);
+      });
+
+      window.addEventListener("appinstalled", function () {
+        deferredPrompt = null;
+        showInstallBar(false);
+        showToast("로톡을 설치했어요! 홈 화면에서 바로 열 수 있어요.");
+      });
+
+      function promptInstall() {
+        if (deferredPrompt) {
+          var p = deferredPrompt;
+          deferredPrompt = null;
+          installBar.hidden = true;
+          p.prompt();
+          if (p.userChoice && p.userChoice.then) p.userChoice.then(function () {});
+          return;
+        }
+        if (isStandalone()) {
+          showToast("이미 앱으로 실행 중이에요.");
+          return;
+        }
+        showToast("크롬 오른쪽 위 ⋮ 메뉴 → '앱 설치'(또는 '홈 화면에 추가')를 눌러 주세요.");
+      }
+
+      installBtn.addEventListener("click", promptInstall);
+      installClose.addEventListener("click", function () { installBar.hidden = true; });
+      installProfileBtn.addEventListener("click", promptInstall);
+      showInstallBar(false);
+
+      window.addEventListener("offline", function () { offlineBar.hidden = false; });
+      window.addEventListener("online", function () {
+        offlineBar.hidden = true;
+        if (token && !state.joined) { checkMe(); return; }
+        if (state.joined) fetchMessages(false);
+      });
+      offlineBar.hidden = navigator.onLine;
+
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+        });
+      }
+
+      checkMe();
+    })();
+  </script>
+</body>
+</html>
