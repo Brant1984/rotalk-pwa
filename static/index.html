@@ -1406,6 +1406,87 @@
 
     .offline-bar[hidden] { display: none; }
 
+    /* 새 버전 안내 바 */
+    .update-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #E7F4EC;
+      color: #1B6B47;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .update-bar[hidden] { display: none; }
+    .update-bar .txt { flex: 1; min-width: 0; }
+    .update-bar .pill-btn { padding: 6px 10px; font-size: 12px; }
+    .update-bar .icon-btn { width: 28px; height: 28px; font-size: 13px; }
+
+    /* 알림 켜짐 상태 · 새 버전 표시 */
+    .icon-btn.on {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: transparent;
+    }
+
+    .icon-btn.has-update { position: relative; }
+
+    .icon-btn.has-update::after {
+      content: "";
+      position: absolute;
+      top: -1px;
+      right: -1px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #EF4444;
+      border: 2px solid var(--surface);
+    }
+
+    /* 설정 시트 */
+    .set-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .set-row.first { border-top: 1px solid var(--border); }
+    .set-label { font-size: 13.5px; font-weight: 700; color: var(--text); }
+
+    .set-value {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      text-align: right;
+      word-break: break-word;
+    }
+
+    .switch {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .switch.on {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: transparent;
+    }
+
     .link-btn {
       display: block;
       width: 100%;
@@ -1429,12 +1510,21 @@
       margin: -8px 0 12px;
     }
 
-    @media (max-width: 380px) {
-      .brand-title { font-size: 17px; }
-      .brand-sub { font-size: 11px; }
-      .brand-mark { width: 32px; height: 32px; }
-      .pill-btn { padding: 6px 10px; font-size: 12px; }
-      .icon-btn { width: 32px; height: 32px; }
+    /* 헤더 버튼이 다섯 개(알림·스토어·초대·설정·프로필)라 좁은 화면은 촘촘하게 */
+    @media (max-width: 430px) {
+      .header { padding-left: 12px; padding-right: 10px; gap: 6px; }
+      .brand { gap: 8px; }
+      .brand-mark { width: 32px; height: 32px; border-radius: 10px; font-size: 16px; }
+      .brand-title { font-size: 16.5px; }
+      .brand-sub { font-size: 10.5px; }
+      .header-actions { gap: 4px; }
+      .pill-btn { padding: 6px 9px; font-size: 12px; }
+      .icon-btn { width: 32px; height: 32px; font-size: 15px; }
+    }
+
+    @media (max-width: 350px) {
+      .brand-sub { display: none; }
+      .icon-btn { width: 30px; height: 30px; font-size: 14px; }
     }
   </style>
 </head>
@@ -1449,8 +1539,10 @@
         </div>
       </div>
       <div class="header-actions">
+        <button class="icon-btn" id="notifyBtn" type="button" aria-label="알림 켜기" aria-pressed="false" title="새 메시지 알림">🔕</button>
         <button class="icon-btn" id="storeBtn" type="button" aria-label="이모티콘 스토어">🛍️</button>
         <button class="pill-btn primary" id="inviteBtn" type="button">초대</button>
+        <button class="icon-btn" id="settingsBtn" type="button" aria-label="설정·업데이트">⚙️</button>
         <button class="icon-btn" id="profileBtn" type="button" aria-label="내 프로필">👤</button>
       </div>
     </header>
@@ -1460,6 +1552,13 @@
       <span class="txt">로톡을 앱처럼 설치할 수 있어요</span>
       <button class="pill-btn primary" id="installBtn" type="button">앱 설치</button>
       <button class="icon-btn" id="installClose" type="button" aria-label="설치 안내 닫기">✕</button>
+    </div>
+
+    <!-- 새 버전 알림 바 (배포가 바뀌면 자동으로 나타난다) -->
+    <div class="update-bar" id="updateBar" hidden>
+      <span class="txt" id="updateBarText">새 버전이 있어요</span>
+      <button class="pill-btn primary" id="updateNowBtn" type="button">지금 업데이트</button>
+      <button class="icon-btn" id="updateLaterBtn" type="button" aria-label="나중에">✕</button>
     </div>
 
     <div class="offline-bar" id="offlineBar" hidden>오프라인이에요 — 연결되면 대화가 자동으로 이어져요</div>
@@ -1542,6 +1641,33 @@
       <div class="sheet-actions">
         <button class="btn secondary" id="closeInviteBtn" type="button">닫기</button>
         <button class="btn primary" id="regenInviteBtn" type="button">새 코드 발급</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 설정 · 버전 · 알림 -->
+  <div class="overlay" id="settingsModal">
+    <div class="sheet">
+      <h2>설정</h2>
+      <p>새 메시지 알림과 앱 버전을 여기서 관리해요.</p>
+      <div class="set-row first">
+        <div class="set-label">새 메시지 알림</div>
+        <button class="switch" id="notifySwitch" type="button" aria-pressed="false">🔕 꺼짐</button>
+      </div>
+      <div class="set-row">
+        <div class="set-label">현재 버전</div>
+        <div class="set-value" id="versionText">확인 중…</div>
+      </div>
+      <div class="set-row">
+        <div class="set-label">데이터 저장소</div>
+        <div class="set-value" id="storageText">확인 중…</div>
+      </div>
+      <div style="height:14px"></div>
+      <button class="btn primary" id="updateBtn" type="button">🔄 업데이트 확인</button>
+      <p class="hint" style="margin:10px 0 4px;">새 버전이 나오면 앱이 자동으로 알려 드려요. 사진·동영상·파일은 서버 DB에 저장되어 다시 시작해도 그대로 남아 있어요.</p>
+      <button class="link-btn" id="installSettingsBtn" type="button">📲 앱 설치 · 홈 화면에 추가</button>
+      <div class="sheet-actions" style="margin-top:6px">
+        <button class="btn secondary" id="closeSettingsBtn" type="button">닫기</button>
       </div>
     </div>
   </div>
@@ -2914,6 +3040,7 @@
           fetchMessages(true);
           startPolling();
           ensureMine();
+          loadPushStatus().then(syncSubscription);
           if (/[?&]open=store/.test(location.search)) openStore("store");
         }).catch(function () {
           // 연결이 안 되면 토큰을 지우지 않는다 — 다시 연결되면 그대로 이어진다
@@ -3089,11 +3216,293 @@
 
       document.addEventListener("visibilitychange", function () {
         if (!state.joined) return;
-        if (!document.hidden) fetchMessages(false);
+        if (!document.hidden) {
+          fetchMessages(false);
+          refreshVersion(false);
+          if (updatePending && !reloadingForUpdate && autoReloadAllowed()) applyUpdate();
+        }
         schedulePoll();
       });
 
-      /* ── PWA: 앱 설치 + 서비스 워커 ───────────────────── */
+      /* ── 버전 · 자동 업데이트 ─────────────────────────── */
+      var APP_BUILD = "";          // 지금 화면을 그린 빌드 (서버 /api/version 의 build)
+      var serverInfo = null;
+      var updatePending = false;
+      var reloadingForUpdate = false;
+
+      var settingsModal = document.getElementById("settingsModal");
+      var settingsBtn = document.getElementById("settingsBtn");
+      var closeSettingsBtn = document.getElementById("closeSettingsBtn");
+      var versionText = document.getElementById("versionText");
+      var storageText = document.getElementById("storageText");
+      var updateBtn = document.getElementById("updateBtn");
+      var updateBar = document.getElementById("updateBar");
+      var updateBarText = document.getElementById("updateBarText");
+      var updateNowBtn = document.getElementById("updateNowBtn");
+      var updateLaterBtn = document.getElementById("updateLaterBtn");
+      var notifyBtn = document.getElementById("notifyBtn");
+      var notifySwitch = document.getElementById("notifySwitch");
+      var installSettingsBtn = document.getElementById("installSettingsBtn");
+
+      function storageLabel(kind) {
+        return kind === "postgres" ? "외부 DB (PostgreSQL)" : "이 기기 (SQLite)";
+      }
+
+      function renderVersionBlock() {
+        if (!serverInfo) {
+          versionText.textContent = "확인 중…";
+          storageText.textContent = "확인 중…";
+          return;
+        }
+        versionText.textContent = "v" + serverInfo.version + " · " + serverInfo.build;
+        storageText.textContent = storageLabel(serverInfo.storage);
+      }
+
+      function showUpdateBar(show) {
+        updatePending = !!show;
+        if (updateBar) updateBar.hidden = !show;
+        if (settingsBtn) settingsBtn.classList.toggle("has-update", !!show);
+        if (show && serverInfo && updateBarText) {
+          updateBarText.textContent = "새 버전 v" + serverInfo.version + "이 준비됐어요";
+        }
+      }
+
+      function autoReloadAllowed() {
+        // 같은 빌드에서는 자동 새로고침을 한 번만 (되풀이 방지)
+        var build = (serverInfo && serverInfo.build) || "build";
+        try {
+          if (sessionStorage.getItem("rotalk.autoReloadBuild") === build) return false;
+          sessionStorage.setItem("rotalk.autoReloadBuild", build);
+          return true;
+        } catch (e) { return true; }
+      }
+
+      function applyUpdate() {
+        if (reloadingForUpdate) return;
+        reloadingForUpdate = true;
+        showToast("새 버전으로 업데이트하고 있어요…");
+        var tasks = [];
+        if (window.caches && caches.keys) {
+          tasks.push(caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }).catch(function () {}));
+        }
+        if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistration) {
+          tasks.push(navigator.serviceWorker.getRegistration().then(function (reg) {
+            if (!reg) return null;
+            return reg.update().catch(function () {}).then(function () {
+              if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+              return reg;
+            });
+          }).catch(function () { return null; }));
+        }
+        Promise.all(tasks).then(function () {
+          setTimeout(function () { location.reload(); }, 250);
+        });
+      }
+
+      function refreshVersion(manual) {
+        return fetch("api/version", { cache: "no-store" }).then(function (r) {
+          return r.json();
+        }).then(function (v) {
+          if (!v || !v.ok) return null;
+          serverInfo = v;
+          renderVersionBlock();
+          if (!APP_BUILD) APP_BUILD = v.build;
+          if (v.build && v.build !== APP_BUILD && !reloadingForUpdate) {
+            showUpdateBar(true);
+            // 앱을 보고 있지 않을 때는 조용히 새 버전으로 넘어간다
+            if (document.hidden && !manual && autoReloadAllowed()) applyUpdate();
+          } else if (!updatePending) {
+            showUpdateBar(false);
+          }
+          return v;
+        }).catch(function () { return null; });
+      }
+
+      function manualUpdateCheck() {
+        updateBtn.disabled = true;
+        updateBtn.textContent = "확인 중…";
+        var swCheck = ("serviceWorker" in navigator && navigator.serviceWorker.getRegistration)
+          ? navigator.serviceWorker.getRegistration().then(function (reg) {
+              return reg ? reg.update().catch(function () {}) : null;
+            }).catch(function () { return null; })
+          : Promise.resolve(null);
+        swCheck.then(function () { return refreshVersion(true); }).then(function (v) {
+          if (!v) {
+            showToast("업데이트를 확인하지 못했어요. 연결을 확인해 주세요.");
+            return;
+          }
+          if (v.build && v.build !== APP_BUILD) {
+            showToast("새 버전 v" + v.version + "이 있어요. 업데이트할게요!");
+            applyUpdate();
+          } else {
+            showUpdateBar(false);
+            showToast("이미 최신 버전(v" + v.version + ")입니다");
+          }
+        }).then(function () {
+          updateBtn.disabled = false;
+          updateBtn.textContent = "🔄 업데이트 확인";
+        });
+      }
+
+      function openSettings() {
+        settingsModal.classList.add("open");
+        renderVersionBlock();
+        refreshVersion(false);
+        loadPushStatus();
+      }
+
+      /* ── 새 메시지 알림 (Web Push) ────────────────────── */
+      var pushState = { subscribed: false, muted: false, busy: false };
+
+      function pushSupported() {
+        return ("Notification" in window) && ("serviceWorker" in navigator) &&
+          ("PushManager" in window);
+      }
+
+      function renderNotifyUI() {
+        var on = pushState.subscribed && !pushState.muted;
+        if (notifyBtn) {
+          notifyBtn.textContent = on ? "🔔" : "🔕";
+          notifyBtn.classList.toggle("on", on);
+          notifyBtn.setAttribute("aria-pressed", on ? "true" : "false");
+          notifyBtn.setAttribute("aria-label", on ? "알림 끄기" : "알림 켜기");
+        }
+        if (notifySwitch) {
+          notifySwitch.textContent = on ? "🔔 켜짐" : "🔕 꺼짐";
+          notifySwitch.classList.toggle("on", on);
+          notifySwitch.setAttribute("aria-pressed", on ? "true" : "false");
+        }
+      }
+
+      function loadPushStatus() {
+        if (!state.joined) { renderNotifyUI(); return Promise.resolve(null); }
+        return fetch("api/push/status").then(function (r) { return r.json(); }).then(function (s) {
+          if (s && s.ok) {
+            pushState.subscribed = !!s.subscribed;
+            pushState.muted = !!s.muted;
+          }
+          renderNotifyUI();
+          return s;
+        }).catch(function () { renderNotifyUI(); return null; });
+      }
+
+      function b64ToUint8(b64) {
+        var s = (b64 || "").replace(/-/g, "+").replace(/_/g, "/");
+        while (s.length % 4) s += "=";
+        var raw = atob(s);
+        var out = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+        return out;
+      }
+
+      function currentSubscription() {
+        if (!("serviceWorker" in navigator) || !navigator.serviceWorker.getRegistration) {
+          return Promise.resolve(null);
+        }
+        return navigator.serviceWorker.getRegistration().then(function (reg) {
+          return reg ? reg.pushManager.getSubscription() : null;
+        }).catch(function () { return null; });
+      }
+
+      function registerSubscription(sub) {
+        return fetch("api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subscription: sub.toJSON ? sub.toJSON() : sub })
+        }).then(function (r) { return r.json(); });
+      }
+
+      function enableNotifications() {
+        if (pushState.busy) return;
+        if (!pushSupported()) {
+          showToast("이 브라우저에서는 알림을 켤 수 없어요. 홈 화면에 설치한 로톡에서 다시 시도해 주세요.");
+          return;
+        }
+        pushState.busy = true;
+        Notification.requestPermission().then(function (perm) {
+          if (perm !== "granted") {
+            showToast("알림 권한이 꺼져 있어요. 브라우저 설정에서 로톡 알림을 허용해 주세요.");
+            return null;
+          }
+          return navigator.serviceWorker.ready.then(function (reg) {
+            return fetch("api/push/key").then(function (r) { return r.json(); }).then(function (k) {
+              if (!k || !k.ok || !k.public_key) throw new Error("no-key");
+              return reg.pushManager.getSubscription().then(function (existing) {
+                if (existing) return existing;
+                return reg.pushManager.subscribe({
+                  userVisibleOnly: true,
+                  applicationServerKey: b64ToUint8(k.public_key)
+                });
+              });
+            });
+          }).then(function (sub) {
+            return registerSubscription(sub);
+          }).then(function (res) {
+            if (!res || !res.ok) throw new Error("register");
+            pushState.subscribed = true;
+            pushState.muted = false;
+            renderNotifyUI();
+            showToast("알림을 켰어요. 새 메시지가 오면 알려 드릴게요.");
+          });
+        }).catch(function () {
+          showToast("알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.");
+        }).then(function () { pushState.busy = false; });
+      }
+
+      function setMuted(muted) {
+        return fetch("api/push/mute", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ muted: !!muted })
+        }).then(function (r) { return r.json(); }).then(function (res) {
+          if (!res || !res.ok) throw new Error("mute");
+          pushState.subscribed = !!res.subscribed;
+          pushState.muted = !!res.muted;
+          renderNotifyUI();
+          showToast(muted ? "알림을 껐어요. 앱 안에서만 새 메시지가 보여요." : "알림을 다시 켰어요.");
+        }).catch(function () {
+          showToast("알림 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.");
+        });
+      }
+
+      function toggleNotifications() {
+        if (!state.joined) { openProfileModal(true); return; }
+        if (pushState.busy) return;
+        var on = pushState.subscribed && !pushState.muted;
+        if (on) { setMuted(true); return; }
+        if (pushState.subscribed && pushState.muted) {
+          if (pushSupported() && Notification.permission !== "granted") { enableNotifications(); return; }
+          setMuted(false);
+          return;
+        }
+        enableNotifications();
+      }
+
+      /* 앱을 다시 열었을 때 구독이 살아 있는지 서버와 맞춘다 (엔드포인트가 바뀔 수 있음) */
+      function syncSubscription() {
+        if (!pushSupported()) return Promise.resolve(null);
+        if (Notification.permission !== "granted") return Promise.resolve(null);
+        if (!pushState.subscribed || pushState.muted) return Promise.resolve(null);
+        return currentSubscription().then(function (sub) {
+          return sub ? registerSubscription(sub) : null;
+        }).catch(function () { return null; });
+      }
+
+      notifyBtn.addEventListener("click", toggleNotifications);
+      if (notifySwitch) notifySwitch.addEventListener("click", toggleNotifications);
+      settingsBtn.addEventListener("click", openSettings);
+      closeSettingsBtn.addEventListener("click", function () { settingsModal.classList.remove("open"); });
+      settingsModal.addEventListener("click", function (e) {
+        if (e.target === settingsModal) settingsModal.classList.remove("open");
+      });
+      updateBtn.addEventListener("click", manualUpdateCheck);
+      updateNowBtn.addEventListener("click", function () { applyUpdate(); });
+      updateLaterBtn.addEventListener("click", function () { showUpdateBar(false); });
+      installSettingsBtn.addEventListener("click", function () { promptInstall(); });
+
+      /* ── PWA: 앱 설치 + 서비스 워커 ─────────────────── */
       var deferredPrompt = null;
 
       function isStandalone() {
@@ -3148,11 +3557,34 @@
       offlineBar.hidden = navigator.onLine;
 
       if ("serviceWorker" in navigator) {
-        window.addEventListener("load", function () {
-          navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+        navigator.serviceWorker.addEventListener("controllerchange", function () {
+          // 새 워커가 활성화되면 곧바로 새 화면으로
+          if (reloadingForUpdate) location.reload();
         });
+        navigator.serviceWorker.addEventListener("message", function (e) {
+          var d = e.data || {};
+          if (d.type === "rotalk-push-open") {
+            if (state.joined) fetchMessages(false);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+          }
+        });
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function (reg) {
+            reg.update().catch(function () {});
+          }).catch(function () {});
+        });
+        // 5분마다: 서비스 워커 갱신 확인 + 새 배포(빌드) 확인
+        setInterval(function () {
+          if (navigator.serviceWorker.getRegistration) {
+            navigator.serviceWorker.getRegistration().then(function (reg) {
+              if (reg) reg.update().catch(function () {});
+            }).catch(function () {});
+          }
+          refreshVersion(false);
+        }, 5 * 60 * 1000);
       }
 
+      refreshVersion(false);
       checkMe();
     })();
   </script>

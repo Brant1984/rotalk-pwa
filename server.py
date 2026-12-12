@@ -1,10 +1,13 @@
-"""ROtalk(로톡) Android PWA — 독립 실행 백엔드.
+"""ROtalk(로톡) Android PWA — 독립 실행 백엔드 (v2).
 
 피클(Pickle) 없이 단독으로 돌아가는 로톡 서버.
 - 자체 세션 토큰 인증 (Authorization: Bearer <token>, localStorage 보관)
 - 초대 코드(RO-XXXX)로 방 입장 / 코드 없이 처음 들어오면 새 방 생성
 - 방 인원수·참여자 목록·읽음 수는 어떤 응답에도 담지 않는다
-- SQLite + 로컬 data/ 폴더만 사용 (외부 DB 불필요)
+- DB: DATABASE_URL 이 있으면 PostgreSQL, 없으면 로컬 SQLite (db.py)
+- 사진·동영상·파일 조각도 DB(BLOB/BYTEA)에 저장 — 서버가 재시작돼도 남는다
+- 새 메시지 Web Push 알림 + 알림 끄기(무음) (push.py)
+- 버전 표시 · 자동 업데이트 (/api/version, static/sw.js)
 
 실행:  python3 server.py        (PORT 기본 8080)
 """
@@ -16,17 +19,18 @@ import os
 import random
 import re
 import secrets
-import sqlite3
 import string
 import time
 import uuid
 
-from flask import Flask, abort, jsonify, request, send_file, send_from_directory
+from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 
+import db
+import push
 import stickers
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.environ.get("DATA_DIR") or os.path.join(BASE_DIR, "data")
+DATA_DIR = db.data_dir()
 
 # ── 사진·동영상·파일 전송 한도 ───────────────────────────────
 # 조각 하나 = 원본 96KB (base64 로 약 128KB). 최대 20MB 까지.
@@ -42,7 +46,28 @@ NICK_MAX = 20
 INVITE_RE = re.compile(r"^RO-[0-9]{4}$")
 COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 DEFAULT_COLOR = "#FF7A3D"
-APP_VERSION = "1.0.0"
+
+APP_VERSION = (os.environ.get("ROTALK_APP_VERSION") or "2.0.0").strip()[:20] or "2.0.0"
+
+
+def _build_stamp():
+    """정적 앱 셸이 바뀌면 함께 바뀌는 짧은 배포 식별자.
+
+    static/index.html · sw.js · manifest 가 바뀌거나 APP_VERSION 이 오르면
+    클라이언트가 '새 버전'으로 알아채고 새로고침한다.
+    """
+    h = hashlib.sha256()
+    h.update(APP_VERSION.encode("utf-8"))
+    for rel in ("static/index.html", "static/sw.js", "static/manifest.webmanifest"):
+        try:
+            with open(os.path.join(BASE_DIR, rel), "rb") as f:
+                h.update(f.read())
+        except OSError:
+            pass
+    return h.hexdigest()[:8]
+
+
+APP_BUILD = _build_stamp()
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 512 * 1024  # 조각 업로드 상한 (base64 128KB + 여유)
@@ -51,153 +76,21 @@ app.config["MAX_CONTENT_LENGTH"] = 512 * 1024  # 조각 업로드 상한 (base64
 # ── 데이터 저장 ──────────────────────────────────────────────
 
 
-def ensure_data_dir():
-    os.makedirs(DATA_DIR, exist_ok=True)
-
-
-def media_root():
-    root = os.path.join(DATA_DIR, "media")
-    os.makedirs(root, exist_ok=True)
-    return root
-
-
-def media_dir(mid):
-    return os.path.join(media_root(), mid)
-
-
-def get_db_path():
-    return os.path.join(DATA_DIR, "rotalk.db")
-
-
-def get_db():
-    conn = sqlite3.connect(get_db_path(), timeout=10)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA foreign_keys=ON;")
-    return conn
-
-
-def _columns(conn, table):
-    return {r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)}
-
-
 def init_db():
-    ensure_data_dir()
-    with get_db() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS rooms (
-                id TEXT PRIMARY KEY,
-                created_at INTEGER NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                user_id TEXT PRIMARY KEY,
-                room_id TEXT NOT NULL,
-                nickname TEXT NOT NULL,
-                color TEXT NOT NULL,
-                joined_at INTEGER NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sessions (
-                token_hash TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                created_at INTEGER NOT NULL
-            )
-            """
-        )
-        # 이전 스키마(평문 token)로 만든 DB는 세션만 비우고 새 구조로 바꾼다.
-        sess_cols = _columns(conn, "sessions")
-        if "token_hash" not in sess_cols:
-            conn.execute("DROP TABLE IF EXISTS sessions")
-            conn.execute(
-                """
-                CREATE TABLE sessions (
-                    token_hash TEXT PRIMARY KEY,
-                    user_id TEXT NOT NULL,
-                    created_at INTEGER NOT NULL
-                )
-                """
-            )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS invites (
-                code TEXT PRIMARY KEY,
-                room_id TEXT NOT NULL,
-                created_by TEXT NOT NULL,
-                created_at INTEGER NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                room_id TEXT NOT NULL,
-                user_id TEXT NOT NULL,
-                nickname TEXT NOT NULL,
-                color TEXT NOT NULL,
-                text TEXT NOT NULL,
-                created_at INTEGER NOT NULL
-            )
-            """
-        )
-        cols = _columns(conn, "messages")
-        if "msg_type" not in cols:
-            conn.execute(
-                "ALTER TABLE messages ADD COLUMN msg_type TEXT NOT NULL DEFAULT 'text'"
-            )
-        if "sticker_id" not in cols:
-            conn.execute(
-                "ALTER TABLE messages ADD COLUMN sticker_id TEXT NOT NULL DEFAULT ''"
-            )
-        media_cols = {
-            "media_id": "TEXT NOT NULL DEFAULT ''",
-            "media_name": "TEXT NOT NULL DEFAULT ''",
-            "media_mime": "TEXT NOT NULL DEFAULT ''",
-            "media_size": "INTEGER NOT NULL DEFAULT 0",
-            "media_chunks": "INTEGER NOT NULL DEFAULT 0",
-            "thumb": "TEXT NOT NULL DEFAULT ''",
-        }
-        for name, decl in media_cols.items():
-            if name not in cols:
-                conn.execute("ALTER TABLE messages ADD COLUMN %s %s" % (name, decl))
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS media (
-                id TEXT PRIMARY KEY,
-                room_id TEXT NOT NULL,
-                user_id TEXT NOT NULL,
-                media_type TEXT NOT NULL,
-                file_name TEXT NOT NULL DEFAULT '',
-                mime_type TEXT NOT NULL DEFAULT '',
-                total_size INTEGER NOT NULL DEFAULT 0,
-                total_chunks INTEGER NOT NULL DEFAULT 0,
-                created_at INTEGER NOT NULL,
-                ready INTEGER NOT NULL DEFAULT 0
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS user_stickers (
-                user_id TEXT NOT NULL,
-                pack_key TEXT NOT NULL,
-                added_at INTEGER NOT NULL,
-                PRIMARY KEY (user_id, pack_key)
-            )
-            """
-        )
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_messages_room_id ON messages(room_id, id)"
-        )
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_invites_room ON invites(room_id)")
+    db.init_db()
+
+
+def _valid_media_id(mid):
+    return bool(mid) and len(mid) == 32 and bool(MEDIA_ID_RE.match(mid))
+
+
+def _clean_nickname(raw):
+    return (raw or "").strip()[:NICK_MAX]
+
+
+def _clean_color(raw):
+    color = (raw or "").strip()
+    return color if COLOR_RE.match(color) else DEFAULT_COLOR
 
 
 # ── 세션 인증 ────────────────────────────────────────────────
@@ -223,13 +116,12 @@ def current_session(conn):
     token = _bearer_token()
     if not token or len(token) > 128:
         return None
-    row = conn.execute(
+    return conn.execute(
         "SELECT s.user_id, u.room_id, u.nickname, u.color"
         " FROM sessions s JOIN users u ON u.user_id = s.user_id"
         " WHERE s.token_hash = ?",
         (_hash_token(token),),
     ).fetchone()
-    return row
 
 
 def _unauthorized(message="입장 정보가 없어요. 다시 입장해 주세요."):
@@ -241,9 +133,7 @@ def _unauthorized(message="입장 정보가 없어요. 다시 입장해 주세�
 def new_invite_code(conn, room_id, created_by):
     for _ in range(80):
         code = "RO-" + "".join(random.choices(string.digits, k=4))
-        exists = conn.execute(
-            "SELECT 1 FROM invites WHERE code = ?", (code,)
-        ).fetchone()
+        exists = conn.execute("SELECT 1 AS one FROM invites WHERE code = ?", (code,)).fetchone()
         if not exists:
             # 코드는 한 방에만 묶인다 — 같은 코드로 다른 방에 들어갈 수 없다.
             conn.execute(
@@ -264,38 +154,11 @@ def _cleanup_stale_media(conn):
         (cutoff,),
     ).fetchall()
     for r in rows:
-        _remove_media_dir(r["id"])
+        conn.execute("DELETE FROM media_chunks WHERE media_id = ?", (r["id"],))
         conn.execute("DELETE FROM media WHERE id = ?", (r["id"],))
 
 
-def _remove_media_dir(mid):
-    try:
-        d = media_dir(mid)
-        if os.path.isdir(d):
-            for f in os.listdir(d):
-                try:
-                    os.remove(os.path.join(d, f))
-                except OSError:
-                    pass
-            os.rmdir(d)
-    except OSError:
-        pass
-
-
-def _valid_media_id(mid):
-    return bool(mid) and len(mid) == 32 and bool(MEDIA_ID_RE.match(mid))
-
-
-def _clean_nickname(raw):
-    return (raw or "").strip()[:NICK_MAX]
-
-
-def _clean_color(raw):
-    color = (raw or "").strip()
-    return color if COLOR_RE.match(color) else DEFAULT_COLOR
-
-
-# ── 앱 셸 / PWA ─────────────────────────────────────────────
+# ── 앱 셸 / PWA / 버전 ──────────────────────────────────────
 
 
 @app.get("/")
@@ -324,6 +187,21 @@ def service_worker():
     return resp
 
 
+@app.get("/api/version")
+def api_version():
+    resp = jsonify(
+        ok=True,
+        app="ROtalk",
+        version=APP_VERSION,
+        build=APP_BUILD,
+        storage=db.storage_kind(),
+        push=push.available(),
+        released="2026-12-12",
+    )
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.get("/api/load")
 def load():
     # 정적 값만 — 이모티콘 카탈로그는 스토어/트레이를 열 때 따로 부른다.
@@ -331,6 +209,9 @@ def load():
         room_name="ROtalk",
         short_name="로톡",
         version=APP_VERSION,
+        build=APP_BUILD,
+        storage=db.storage_kind(),
+        push=push.available(),
         poll_ms=1500,
         poll_ms_hidden=5000,
     )
@@ -338,7 +219,16 @@ def load():
 
 @app.get("/api/healthz")
 def healthz():
-    return jsonify(ok=True, version=APP_VERSION)
+    try:
+        init_db()
+        with db.connect() as conn:
+            conn.execute("SELECT 1 AS one").fetchone()
+    except Exception:
+        return (
+            jsonify(ok=False, version=APP_VERSION, build=APP_BUILD, storage=db.storage_kind()),
+            503,
+        )
+    return jsonify(ok=True, version=APP_VERSION, build=APP_BUILD, storage=db.storage_kind())
 
 
 # ── 입장 / 세션 ──────────────────────────────────────────────
@@ -362,15 +252,11 @@ def create_session():
     now = int(time.time())
     uid = uuid.uuid4().hex
     token = secrets.token_urlsafe(32)
-    with get_db() as conn:
-        room_id = None
+    with db.connect() as conn:
         invite_code = None
         if raw_code:
             if not INVITE_RE.match(raw_code):
-                return (
-                    jsonify(ok=False, error="초대 코드는 RO-1234 형식이에요."),
-                    400,
-                )
+                return jsonify(ok=False, error="초대 코드는 RO-1234 형식이에요."), 400
             row = conn.execute(
                 "SELECT room_id FROM invites WHERE code = ?", (raw_code,)
             ).fetchone()
@@ -414,7 +300,7 @@ def create_session():
 @app.get("/api/me")
 def me():
     init_db()
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
     if not sess:
         return _unauthorized()
@@ -435,7 +321,7 @@ def update_profile():
     color = _clean_color(data.get("color"))
     if not nickname:
         return jsonify(ok=False, error="닉네임을 입력해 주세요."), 400
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
@@ -450,11 +336,27 @@ def update_profile():
 def logout():
     init_db()
     token = _bearer_token()
+    data = request.get_json(silent=True) or {}
+    endpoint = (data.get("endpoint") or "").strip()
     if token:
-        with get_db() as conn:
-            conn.execute(
-                "DELETE FROM sessions WHERE token_hash = ?", (_hash_token(token),)
-            )
+        with db.connect() as conn:
+            digest = _hash_token(token)
+            row = conn.execute(
+                "SELECT user_id FROM sessions WHERE token_hash = ?", (digest,)
+            ).fetchone()
+            if row:
+                # 이 기기의 알림 구독도 함께 정리한다
+                if endpoint:
+                    conn.execute(
+                        "DELETE FROM push_subscriptions WHERE user_id = ? AND id = ?",
+                        (row["user_id"], push.subscription_id(endpoint)),
+                    )
+                else:
+                    conn.execute(
+                        "DELETE FROM push_subscriptions WHERE user_id = ?",
+                        (row["user_id"],),
+                    )
+            conn.execute("DELETE FROM sessions WHERE token_hash = ?", (digest,))
     resp = jsonify(ok=True)
     resp.delete_cookie("rotalk_token")
     return resp
@@ -464,7 +366,7 @@ def logout():
 def create_invite():
     """방에 입장한 누구나 새 초대 코드를 발급할 수 있다."""
     init_db()
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
@@ -540,7 +442,7 @@ MSG_COLS = (
 def get_messages():
     init_db()
     after_id = request.args.get("after_id", default=0, type=int) or 0
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
@@ -589,13 +491,11 @@ def post_message():
             or len(thumb) > THUMB_MAX_CHARS
         ):
             thumb = ""
-        with get_db() as conn:
+        with db.connect() as conn:
             sess = current_session(conn)
             if not sess:
                 return _unauthorized()
-            media = conn.execute(
-                "SELECT * FROM media WHERE id = ?", (mid,)
-            ).fetchone()
+            media = conn.execute("SELECT * FROM media WHERE id = ?", (mid,)).fetchone()
         if (
             not media
             or media["user_id"] != sess["user_id"]
@@ -611,11 +511,12 @@ def post_message():
             return jsonify(ok=False, error="메시지를 입력해 주세요."), 400
 
     now = int(time.time())
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
-        cur = conn.execute(
+        msg_id = db.insert_id(
+            conn,
             "INSERT INTO messages (room_id, user_id, nickname, color, text, msg_type,"
             " sticker_id, media_id, media_name, media_mime, media_size, media_chunks,"
             " thumb, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -636,11 +537,16 @@ def post_message():
                 now,
             ),
         )
-        msg_id = cur.lastrowid
         row = conn.execute(
             "SELECT " + MSG_COLS + " FROM messages WHERE id = ?", (msg_id,)
         ).fetchone()
         uid = sess["user_id"]
+        room_id = sess["room_id"]
+        nickname = sess["nickname"]
+
+    # 보낸 사람을 뺀 그 방의 알림 켜진 기기로 백그라운드 푸시 (응답은 기다리지 않는다)
+    push.notify_room(room_id, uid, nickname, msg_type, text)
+
     return jsonify(ok=True, message=_message_json(row, uid))
 
 
@@ -671,7 +577,7 @@ def media_init():
     mime = (data.get("mime_type") or "").strip()[:80] or "application/octet-stream"
     mid = uuid.uuid4().hex
 
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
@@ -692,10 +598,6 @@ def media_init():
                 int(time.time()),
             ),
         )
-    try:
-        os.makedirs(media_dir(mid), exist_ok=True)
-    except OSError:
-        return jsonify(ok=False, error="저장 공간을 준비하지 못했어요."), 500
     return jsonify(
         ok=True, media_id=mid, total_chunks=total_chunks, chunk_size=CHUNK_MAX_BYTES
     )
@@ -716,33 +618,36 @@ def media_chunk_upload():
     if not isinstance(b64, str) or not b64:
         return jsonify(ok=False, error="빈 조각은 올릴 수 없어요."), 400
 
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
         row = conn.execute(
             "SELECT user_id, room_id, total_chunks FROM media WHERE id = ?", (mid,)
         ).fetchone()
-    if not row or row["user_id"] != sess["user_id"] or row["room_id"] != sess["room_id"]:
-        return jsonify(ok=False, error="업로드 정보를 찾을 수 없어요."), 404
-    if idx < 0 or idx >= row["total_chunks"]:
-        return jsonify(ok=False, error="조각 번호가 범위를 벗어났어요."), 400
-    try:
-        raw = base64.b64decode(b64, validate=False)
-    except (ValueError, binascii.Error):
-        return jsonify(ok=False, error="조각을 읽지 못했어요."), 400
-    if not raw:
-        return jsonify(ok=False, error="빈 조각은 올릴 수 없어요."), 400
-    if len(raw) > CHUNK_MAX_BYTES:
-        return jsonify(ok=False, error="조각이 너무 커요."), 413
-
-    try:
-        d = media_dir(mid)
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "%04d.bin" % idx), "wb") as f:
-            f.write(raw)
-    except OSError:
-        return jsonify(ok=False, error="조각을 저장하지 못했어요."), 500
+        if (
+            not row
+            or row["user_id"] != sess["user_id"]
+            or row["room_id"] != sess["room_id"]
+        ):
+            return jsonify(ok=False, error="업로드 정보를 찾을 수 없어요."), 404
+        if idx < 0 or idx >= row["total_chunks"]:
+            return jsonify(ok=False, error="조각 번호가 범위를 벗어났어요."), 400
+        try:
+            raw = base64.b64decode(b64, validate=False)
+        except (ValueError, binascii.Error):
+            return jsonify(ok=False, error="조각을 읽지 못했어요."), 400
+        if not raw:
+            return jsonify(ok=False, error="빈 조각은 올릴 수 없어요."), 400
+        if len(raw) > CHUNK_MAX_BYTES:
+            return jsonify(ok=False, error="조각이 너무 커요."), 413
+        # 조각 데이터는 DB(BLOB/BYTEA)에 넣는다 — 재시작해도 사라지지 않는다.
+        conn.execute(
+            "INSERT INTO media_chunks (media_id, idx, size, data) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT (media_id, idx) DO UPDATE SET size = excluded.size,"
+            " data = excluded.data",
+            (mid, idx, len(raw), raw),
+        )
     return jsonify(ok=True, index=idx, size=len(raw))
 
 
@@ -754,7 +659,7 @@ def media_complete():
     if not _valid_media_id(mid):
         return jsonify(ok=False, error="업로드 정보가 올바르지 않아요."), 400
 
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
@@ -772,30 +677,32 @@ def media_complete():
                 total_size=row["total_size"],
                 total_chunks=row["total_chunks"],
             )
-        d = media_dir(mid)
-        total = 0
-        for i in range(row["total_chunks"]):
-            p = os.path.join(d, "%04d.bin" % i)
-            if not os.path.isfile(p):
-                return (
-                    jsonify(
-                        ok=False,
-                        error="아직 다 올라오지 않았어요. (%d/%d 조각)"
-                        % (i, row["total_chunks"]),
-                        received=i,
-                        total_chunks=row["total_chunks"],
-                    ),
-                    400,
-                )
-            total += os.path.getsize(p)
-        if total != row["total_size"]:
-            _remove_media_dir(mid)
+        agg = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS total"
+            " FROM media_chunks WHERE media_id = ?",
+            (mid,),
+        ).fetchone()
+        got_chunks = int(agg["n"] or 0)
+        got_total = int(agg["total"] or 0)
+        if got_chunks != row["total_chunks"]:
+            return (
+                jsonify(
+                    ok=False,
+                    error="아직 다 올라오지 않았어요. (%d/%d 조각)"
+                    % (got_chunks, row["total_chunks"]),
+                    received=got_chunks,
+                    total_chunks=row["total_chunks"],
+                ),
+                400,
+            )
+        if got_total != row["total_size"]:
+            conn.execute("DELETE FROM media_chunks WHERE media_id = ?", (mid,))
             conn.execute("DELETE FROM media WHERE id = ?", (mid,))
             return jsonify(ok=False, error="파일이 손상됐어요. 다시 올려 주세요."), 400
         conn.execute("UPDATE media SET ready = 1 WHERE id = ?", (mid,))
 
     return jsonify(
-        ok=True, media_id=mid, total_size=total, total_chunks=row["total_chunks"]
+        ok=True, media_id=mid, total_size=got_total, total_chunks=row["total_chunks"]
     )
 
 
@@ -805,26 +712,27 @@ def media_chunk_get(media_id, idx):
     if not _valid_media_id(media_id):
         abort(404)
     init_db()
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
         row = conn.execute(
             "SELECT room_id, total_chunks FROM media WHERE id = ?", (media_id,)
         ).fetchone()
-    if not row or row["room_id"] != sess["room_id"]:
+        if not row or row["room_id"] != sess["room_id"]:
+            abort(404)
+        if idx < 0 or idx >= row["total_chunks"]:
+            abort(404)
+        chunk = conn.execute(
+            "SELECT data FROM media_chunks WHERE media_id = ? AND idx = ?",
+            (media_id, idx),
+        ).fetchone()
+    if not chunk or chunk["data"] is None:
         abort(404)
-    if idx < 0 or idx >= row["total_chunks"]:
-        abort(404)
-    path = os.path.join(media_dir(media_id), "%04d.bin" % idx)
-    if not os.path.isfile(path):
-        abort(404)
-    resp = send_file(
-        path,
-        mimetype="application/octet-stream",
-        conditional=False,
-        max_age=31536000,
-    )
+    data = chunk["data"]
+    if not isinstance(data, (bytes, bytearray)):
+        data = bytes(data)
+    resp = Response(bytes(data), mimetype="application/octet-stream")
     resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return resp
 
@@ -870,7 +778,7 @@ def my_pack_keys(conn, uid):
 @app.get("/api/stickers/mine")
 def sticker_mine():
     init_db()
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
@@ -884,13 +792,13 @@ def sticker_grab():
     key = (data.get("key") or "").strip()[:40]
     if not stickers.is_valid_pack(key):
         return jsonify(ok=False, error="알 수 없는 이모티콘 세트예요."), 400
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
         conn.execute(
-            "INSERT OR IGNORE INTO user_stickers (user_id, pack_key, added_at)"
-            " VALUES (?, ?, ?)",
+            "INSERT INTO user_stickers (user_id, pack_key, added_at) VALUES (?, ?, ?)"
+            " ON CONFLICT (user_id, pack_key) DO NOTHING",
             (sess["user_id"], key, int(time.time())),
         )
         return jsonify(ok=True, packs=my_pack_keys(conn, sess["user_id"]))
@@ -903,7 +811,7 @@ def sticker_drop():
     key = (data.get("key") or "").strip()[:40]
     if not stickers.is_valid_pack(key):
         return jsonify(ok=False, error="알 수 없는 이모티콘 세트예요."), 400
-    with get_db() as conn:
+    with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
@@ -912,6 +820,136 @@ def sticker_drop():
             (sess["user_id"], key),
         )
         return jsonify(ok=True, packs=my_pack_keys(conn, sess["user_id"]))
+
+
+# ── 새 메시지 알림 (Web Push) ───────────────────────────────
+
+
+def _push_rows(conn, uid, room_id):
+    return conn.execute(
+        "SELECT id, muted FROM push_subscriptions WHERE user_id = ? AND room_id = ?",
+        (uid, room_id),
+    ).fetchall()
+
+
+def _push_state(rows):
+    subscribed = bool(rows)
+    muted = subscribed and all(int(r["muted"]) for r in rows)
+    return subscribed, muted
+
+
+@app.get("/api/push/key")
+def push_key():
+    init_db()
+    if not push.available():
+        return jsonify(ok=False, error="이 서버에서는 알림을 켤 수 없어요."), 503
+    with db.connect() as conn:
+        if not current_session(conn):
+            return _unauthorized()
+    return jsonify(ok=True, public_key=push.public_key(), version=APP_VERSION)
+
+
+@app.get("/api/push/status")
+def push_status():
+    init_db()
+    with db.connect() as conn:
+        sess = current_session(conn)
+        if not sess:
+            return _unauthorized()
+        rows = _push_rows(conn, sess["user_id"], sess["room_id"])
+    subscribed, muted = _push_state(rows)
+    return jsonify(ok=True, subscribed=subscribed, muted=muted)
+
+
+@app.post("/api/push/subscribe")
+def push_subscribe():
+    """브라우저 구독(PushSubscription)을 이 사용자·방에 묶어 저장한다."""
+    init_db()
+    if not push.available():
+        return jsonify(ok=False, error="이 서버에서는 알림을 켤 수 없어요."), 503
+    data = request.get_json(silent=True) or {}
+    sub = data.get("subscription") if isinstance(data.get("subscription"), dict) else data
+    endpoint = (sub.get("endpoint") or "").strip()
+    keys = sub.get("keys") if isinstance(sub.get("keys"), dict) else {}
+    p256dh = (keys.get("p256dh") or "").strip()
+    auth = (keys.get("auth") or "").strip()
+
+    now = int(time.time())
+    sid = push.subscription_id(endpoint)
+    muted = 1 if data.get("muted") else 0
+    with db.connect() as conn:
+        sess = current_session(conn)
+        if not sess:
+            return _unauthorized()
+        if not push.valid_endpoint(endpoint):
+            return jsonify(ok=False, error="알림 주소가 올바르지 않아요."), 400
+        if not push.valid_client_key(p256dh, 60, 200) or not push.valid_client_key(auth, 8, 80):
+            return jsonify(ok=False, error="알림 키가 올바르지 않아요."), 400
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, room_id, endpoint, p256dh,"
+            " auth, muted, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id,"
+            " room_id = excluded.room_id, p256dh = excluded.p256dh,"
+            " auth = excluded.auth, muted = excluded.muted,"
+            " updated_at = excluded.updated_at",
+            (
+                sid,
+                sess["user_id"],
+                sess["room_id"],
+                endpoint,
+                p256dh,
+                auth,
+                muted,
+                now,
+                now,
+            ),
+        )
+    return jsonify(ok=True, subscribed=True, muted=bool(muted))
+
+
+@app.post("/api/push/mute")
+def push_mute():
+    """알림 끄기(무음) / 켜기. 구독은 그대로 두고 muted 만 바꾼다."""
+    init_db()
+    data = request.get_json(silent=True) or {}
+    muted = bool(data.get("muted", True))
+    now = int(time.time())
+    with db.connect() as conn:
+        sess = current_session(conn)
+        if not sess:
+            return _unauthorized()
+        conn.execute(
+            "UPDATE push_subscriptions SET muted = ?, updated_at = ?"
+            " WHERE user_id = ? AND room_id = ?",
+            (1 if muted else 0, now, sess["user_id"], sess["room_id"]),
+        )
+        rows = _push_rows(conn, sess["user_id"], sess["room_id"])
+    subscribed, is_muted = _push_state(rows)
+    return jsonify(ok=True, subscribed=subscribed, muted=is_muted)
+
+
+@app.post("/api/push/unsubscribe")
+def push_unsubscribe():
+    init_db()
+    data = request.get_json(silent=True) or {}
+    endpoint = (data.get("endpoint") or "").strip()
+    with db.connect() as conn:
+        sess = current_session(conn)
+        if not sess:
+            return _unauthorized()
+        if endpoint:
+            conn.execute(
+                "DELETE FROM push_subscriptions WHERE user_id = ? AND id = ?",
+                (sess["user_id"], push.subscription_id(endpoint)),
+            )
+        else:
+            conn.execute(
+                "DELETE FROM push_subscriptions WHERE user_id = ? AND room_id = ?",
+                (sess["user_id"], sess["room_id"]),
+            )
+        rows = _push_rows(conn, sess["user_id"], sess["room_id"])
+    subscribed, muted = _push_state(rows)
+    return jsonify(ok=True, subscribed=subscribed, muted=muted)
 
 
 # ── 오류 응답 ────────────────────────────────────────────────
@@ -927,6 +965,20 @@ def not_found(_e):
 @app.errorhandler(413)
 def too_large(_e):
     return jsonify(ok=False, error="요청이 너무 커요. 파일을 조각으로 나눠 보내 주세요."), 413
+
+
+@app.errorhandler(db.DBError)
+def db_error(exc):
+    app.logger.warning("DB 오류: %s", exc)
+    return (
+        jsonify(ok=False, error="데이터베이스에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."),
+        503,
+    )
+
+
+@app.errorhandler(500)
+def server_error(_e):
+    return jsonify(ok=False, error="서버에 문제가 생겼어요. 잠시 후 다시 시도해 주세요."), 500
 
 
 @app.after_request
@@ -949,10 +1001,16 @@ def security_headers(resp):
     return resp
 
 
-init_db()
+try:
+    init_db()
+except Exception as exc:  # DB 가 아직 안 뜬 경우 — 첫 요청에서 다시 시도한다
+    app.logger.warning("DB 초기화 보류: %s", exc)
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8080"))
     host = os.environ.get("HOST", "0.0.0.0")
-    print("ROtalk PWA running on http://%s:%d  (data: %s)" % (host, port, DATA_DIR))
+    print(
+        "ROtalk PWA v%s (%s) running on http://%s:%d  (storage: %s)"
+        % (APP_VERSION, APP_BUILD, host, port, db.storage_kind())
+    )
     app.run(host=host, port=port, threaded=True, debug=False)
