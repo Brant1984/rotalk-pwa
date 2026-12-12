@@ -1,12 +1,13 @@
-"""ROtalk(로톡) Android PWA — 독립 실행 백엔드 (v2).
+"""ROtalk(로톡) Android PWA — 독립 실행 백엔드 (v2.1).
 
 피클(Pickle) 없이 단독으로 돌아가는 로톡 서버.
 - 자체 세션 토큰 인증 (Authorization: Bearer <token>, localStorage 보관)
 - 초대 코드(RO-XXXX)로 방 입장 / 코드 없이 처음 들어오면 새 방 생성
+- 1회용 초대 링크(/?invite=<token>) — 만들 때마다 주소가 달라지고 한 번만 쓸 수 있다
 - 방 인원수·참여자 목록·읽음 수는 어떤 응답에도 담지 않는다
 - DB: DATABASE_URL 이 있으면 PostgreSQL, 없으면 로컬 SQLite (db.py)
 - 사진·동영상·파일 조각도 DB(BLOB/BYTEA)에 저장 — 서버가 재시작돼도 남는다
-- 새 메시지 Web Push 알림 + 알림 끄기(무음) (push.py)
+- 새 메시지 Web Push 알림 + 알림 끄기(무음) + 테스트 알림 진단 (push.py)
 - 버전 표시 · 자동 업데이트 (/api/version, static/sw.js)
 
 실행:  python3 server.py        (PORT 기본 8080)
@@ -24,6 +25,7 @@ import time
 import uuid
 
 from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import db
 import push
@@ -39,15 +41,17 @@ MAX_MEDIA_BYTES = 20 * 1024 * 1024
 CHUNK_MAX_BYTES = 96 * 1024
 MAX_CHUNKS = 240  # 20MB / 96KB = 214조각 + 여유
 MEDIA_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-THUMB_MAX_CHARS = 12000
-THUMB_BUDGET_CHARS = 120000  # GET /api/messages 한 응답에 담는 썸네일 총량
-RESPONSE_MAX_BYTES = 185000  # 응답 본문 여유 한도
+# 썸네일: 긴 변 720px · JPEG 0.85 — 채팅창(최대 248px, DPR 2 = 496px)에서도 선명하다.
+THUMB_MAX_CHARS = 180000
+THUMB_BUDGET_CHARS = 540000  # GET /api/messages 한 응답에 담는 썸네일 총량
+RESPONSE_MAX_BYTES = 700000  # 응답 본문 여유 한도
 NICK_MAX = 20
 INVITE_RE = re.compile(r"^RO-[0-9]{4}$")
+INVITE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 DEFAULT_COLOR = "#FF7A3D"
 
-APP_VERSION = (os.environ.get("ROTALK_APP_VERSION") or "2.0.0").strip()[:20] or "2.0.0"
+APP_VERSION = (os.environ.get("ROTALK_APP_VERSION") or "2.1.0").strip()[:20] or "2.1.0"
 
 
 def _build_stamp():
@@ -71,6 +75,9 @@ APP_BUILD = _build_stamp()
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 512 * 1024  # 조각 업로드 상한 (base64 128KB + 여유)
+# Render·Cloudflare 같은 프록시 뒤에서도 request.url_root 가 https://주소/ 로 나오게 한다
+# (초대 링크가 http:// 로 만들어져 폰에서 "안전하지 않은 연결" 경고가 뜨는 것을 막는다)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
 
 # ── 데이터 저장 ──────────────────────────────────────────────
@@ -130,19 +137,67 @@ def _unauthorized(message="입장 정보가 없어요. 다시 입장해 주세�
     return resp
 
 
-def new_invite_code(conn, room_id, created_by):
+def new_invite(conn, room_id, created_by):
+    """초대 코드(RO-XXXX)와 **1회용 링크 토큰**을 함께 발급한다.
+
+    토큰은 부를 때마다 새로 만든 난수(secrets.token_urlsafe(16), 22자)라서
+    같은 주소가 두 번 나오지 않고, 한 번 입장에 쓰면 다시 쓸 수 없다.
+    반환: (code, token) — 실패하면 (None, None)
+    """
     for _ in range(80):
         code = "RO-" + "".join(random.choices(string.digits, k=4))
         exists = conn.execute("SELECT 1 AS one FROM invites WHERE code = ?", (code,)).fetchone()
-        if not exists:
-            # 코드는 한 방에만 묶인다 — 같은 코드로 다른 방에 들어갈 수 없다.
-            conn.execute(
-                "INSERT INTO invites (code, room_id, created_by, created_at)"
-                " VALUES (?, ?, ?, ?)",
-                (code, room_id, created_by, int(time.time())),
-            )
-            return code
-    return None
+        if exists:
+            continue
+        token = secrets.token_urlsafe(16)
+        if conn.execute("SELECT 1 AS one FROM invites WHERE token = ?", (token,)).fetchone():
+            continue
+        # 코드는 한 방에만 묶인다 — 같은 코드로 다른 방에 들어갈 수 없다.
+        conn.execute(
+            "INSERT INTO invites (code, room_id, created_by, created_at, token, one_time)"
+            " VALUES (?, ?, ?, ?, ?, 1)",
+            (code, room_id, created_by, int(time.time()), token),
+        )
+        return code, token
+    return None, None
+
+
+def new_invite_code(conn, room_id, created_by):
+    """(호환) 코드만 필요한 곳을 위한 얇은 껍데기."""
+    return new_invite(conn, room_id, created_by)[0]
+
+
+def invite_url_for(token):
+    """휴대폰에서 눌러 바로 입장하는 1회용 주소."""
+    return request.url_root.rstrip("/") + "/?invite=" + token
+
+
+def _valid_invite_token(token):
+    return bool(token) and bool(INVITE_TOKEN_RE.match(token))
+
+
+def _consume_invite_token(conn, token, uid, now):
+    """1회용 토큰을 **원자적으로** 사용 처리한다 (PostgreSQL/SQLite 공통).
+
+    첫 문장이 곷바로 UPDATE 라서(읽고-쓰기 사이 경합이 없다) 두 기기가 동시에 눌러도
+    바뀐 행 수(rowcount)가 1인 쪽만 통과한다.
+    반환: (status, room_id)  status: "ok" | "used" | "invalid"
+    """
+    res = conn.execute(
+        "UPDATE invites SET used_at = ?, used_by = ? WHERE token = ? AND used_at IS NULL",
+        (now, uid, token),
+    )
+    if res.rowcount == 1:
+        row = conn.execute(
+            "SELECT room_id FROM invites WHERE token = ?", (token,)
+        ).fetchone()
+        return "ok", (row["room_id"] if row else None)
+    row = conn.execute("SELECT 1 AS one FROM invites WHERE token = ?", (token,)).fetchone()
+    return ("used" if row else "invalid"), None
+
+
+USED_INVITE_ERROR = "이미 사용된 초대 링크예요. 새 링크를 받아 주세요"
+BAD_INVITE_ERROR = "초대 링크를 찾을 수 없어요. 새 링크를 받아 주세요"
 
 
 def _cleanup_stale_media(conn):
@@ -235,10 +290,11 @@ def healthz():
 
 
 @app.post("/api/session")
+@app.post("/api/enter")
 def create_session():
-    """초대 코드(선택) + 닉네임 + 말풍선 색으로 입장한다.
+    """초대 코드(선택) · 1회용 초대 토큰(선택) + 닉네임 + 말풍선 색으로 입장한다.
 
-    초대 코드가 없으면 새 방을 만들고, 그 방의 첫 초대 코드를 함께 돌려준다.
+    초대가 없으면 새 방을 만들고, 그 방의 첫 초대 코드·1회용 링크를 함께 돌려준다.
     응답에는 방 인원수나 참여자 목록이 절대 들어가지 않는다.
     """
     init_db()
@@ -246,12 +302,52 @@ def create_session():
     nickname = _clean_nickname(data.get("nickname"))
     color = _clean_color(data.get("color"))
     raw_code = (data.get("invite_code") or "").strip().upper().replace(" ", "")
+    invite_token = (data.get("invite_token") or "").strip()
     if not nickname:
         return jsonify(ok=False, error="닉네임을 입력해 주세요."), 400
 
     now = int(time.time())
+
+    # ── 1회용 초대 링크로 입장 ─────────────────────────────
+    if invite_token:
+        if not _valid_invite_token(invite_token):
+            return jsonify(ok=False, error=BAD_INVITE_ERROR, reason="invalid"), 404
+        uid = uuid.uuid4().hex
+        token = secrets.token_urlsafe(32)
+        with db.connect() as conn:
+            status, room_id = _consume_invite_token(conn, invite_token, uid, now)
+            if status == "used":
+                return jsonify(ok=False, error=USED_INVITE_ERROR, reason="used"), 410
+            if status != "ok" or not room_id:
+                return jsonify(ok=False, error=BAD_INVITE_ERROR, reason="invalid"), 404
+            conn.execute(
+                "INSERT INTO users (user_id, room_id, nickname, color, joined_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (uid, room_id, nickname, color, now),
+            )
+            conn.execute(
+                "INSERT INTO sessions (token_hash, user_id, created_at) VALUES (?, ?, ?)",
+                (_hash_token(token), uid, now),
+            )
+        resp = jsonify(
+            ok=True,
+            token=token,
+            nickname=nickname,
+            color=color,
+            invite_code=None,
+            new_room=False,
+            invite_used=True,
+        )
+        resp.set_cookie(
+            "rotalk_token", token, max_age=400 * 86400, httponly=True, samesite="Lax"
+        )
+        return resp
+
+    # ── 초대 코드(RO-XXXX) 또는 새 방 ────────────────────
     uid = uuid.uuid4().hex
     token = secrets.token_urlsafe(32)
+    new_code = None
+    new_token = None
     with db.connect() as conn:
         invite_code = None
         if raw_code:
@@ -281,7 +377,8 @@ def create_session():
             (_hash_token(token), uid, now),
         )
         if not raw_code:
-            invite_code = new_invite_code(conn, room_id, uid)
+            new_code, new_token = new_invite(conn, room_id, uid)
+            invite_code = new_code
 
     resp = jsonify(
         ok=True,
@@ -289,6 +386,8 @@ def create_session():
         nickname=nickname,
         color=color,
         invite_code=invite_code,
+        invite_token=new_token,
+        invite_url=invite_url_for(new_token) if new_token else None,
         new_room=bool(invite_code),
     )
     resp.set_cookie(
@@ -314,13 +413,18 @@ def me():
 
 @app.post("/api/join")
 def update_profile():
-    """이미 입장한 사용자의 닉네임·말풍선 색 변경."""
+    """닉네임·말풍선 색 변경. (아직 입장 전 + invite_token 이면 초대 링크로 입장)"""
     init_db()
     data = request.get_json(silent=True) or {}
     nickname = _clean_nickname(data.get("nickname"))
     color = _clean_color(data.get("color"))
     if not nickname:
         return jsonify(ok=False, error="닉네임을 입력해 주세요."), 400
+    if (data.get("invite_token") or "").strip():
+        with db.connect() as conn:
+            sess = current_session(conn)
+        if not sess:
+            return create_session()
     with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
@@ -364,16 +468,43 @@ def logout():
 
 @app.post("/api/invite")
 def create_invite():
-    """방에 입장한 누구나 새 초대 코드를 발급할 수 있다."""
+    """방에 입장한 누구나 새 초대 코드 + **1회용 초대 링크**를 발급할 수 있다."""
     init_db()
     with db.connect() as conn:
         sess = current_session(conn)
         if not sess:
             return _unauthorized()
-        code = new_invite_code(conn, sess["room_id"], sess["user_id"])
-    if not code:
-        return jsonify(ok=False, error="초대 코드를 만들지 못했어요. 잠시 후 다시요."), 500
-    return jsonify(ok=True, code=code)
+        code, token = new_invite(conn, sess["room_id"], sess["user_id"])
+    if not code or not token:
+        return jsonify(ok=False, error="초대 링크를 만들지 못했어요. 잠시 후 다시요."), 500
+    return jsonify(
+        ok=True,
+        code=code,
+        token=token,
+        invite_url=invite_url_for(token),
+        one_time=True,
+    )
+
+
+@app.get("/api/invite/check")
+def check_invite():
+    """1회용 초대 링크가 아직 쓸 수 있는지 확인한다.
+
+    로그인 전에 부르는 API 이므로 **방 이름·인원·참여자 같은 정보는 절대 돌려주지 않는다.**
+    """
+    init_db()
+    token = (request.args.get("token") or "").strip()
+    if not _valid_invite_token(token):
+        return jsonify(ok=True, valid=False, reason="invalid", one_time=True)
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT used_at FROM invites WHERE token = ?", (token,)
+        ).fetchone()
+    if not row:
+        return jsonify(ok=True, valid=False, reason="invalid", one_time=True)
+    if row["used_at"] is not None:
+        return jsonify(ok=True, valid=False, reason="used", one_time=True)
+    return jsonify(ok=True, valid=True, one_time=True)
 
 
 # ── 메시지 ───────────────────────────────────────────────────
@@ -926,6 +1057,69 @@ def push_mute():
         rows = _push_rows(conn, sess["user_id"], sess["room_id"])
     subscribed, is_muted = _push_state(rows)
     return jsonify(ok=True, subscribed=subscribed, muted=is_muted)
+
+
+@app.post("/api/push/test")
+def push_test():
+    """지금 이 사용자의 기기로 **테스트 알림을 바로 보내고 결과를 돌려준다**.
+
+    - 알림이 안 오는 이유를 화면에서 바로 볼 수 있게 실패 사유(last_error)를 담는다.
+    - 구독이 없으면 무엇을 해야 하는지 알려 준다.
+    """
+    init_db()
+    if not push.available():
+        return (
+            jsonify(
+                ok=False,
+                sent=0,
+                failed=0,
+                error="이 서버에서는 알림을 보낼 수 없어요 (pywebpush 없음).",
+            ),
+            503,
+        )
+    with db.connect() as conn:
+        sess = current_session(conn)
+        if not sess:
+            return _unauthorized()
+        rows = conn.execute(
+            "SELECT id, endpoint, p256dh, auth, muted, last_ok, last_error"
+            " FROM push_subscriptions WHERE user_id = ? AND room_id = ?"
+            " ORDER BY created_at ASC",
+            (sess["user_id"], sess["room_id"]),
+        ).fetchall()
+    if not rows:
+        return (
+            jsonify(
+                ok=False,
+                sent=0,
+                failed=0,
+                subscribed=False,
+                error="이 기기에 알림이 등록되어 있지 않아요. 알림을 껐다가 다시 켜 주세요.",
+            ),
+            400,
+        )
+
+    results = push.send_test([dict(r) for r in rows])
+    sent = sum(1 for r in results if r["status"] == "sent")
+    failed = sum(1 for r in results if r["status"] == "failed")
+    dropped = sum(1 for r in results if r["status"] == "dropped")
+    first_error = next((r["error"] for r in results if r["error"]), "")
+    error = ""
+    if not sent:
+        if dropped and not failed:
+            error = "이 기기의 알림 구독이 만료됐어요. 알림을 껐다가 다시 켜 주세요. (%s)" % (first_error or "dropped")
+        else:
+            error = "알림 발송에 실패했어요: " + (first_error or "알 수 없는 오류")
+    return jsonify(
+        ok=sent > 0,
+        test=True,
+        sent=sent,
+        failed=failed,
+        dropped=dropped,
+        error=error,
+        results=results,
+        service=push.connection_ok(),
+    )
 
 
 @app.post("/api/push/unsubscribe")

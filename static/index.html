@@ -592,6 +592,9 @@
 
     .overlay.open { display: flex; }
 
+    /* 시트는 하나만 열리지만, 혹시 겹쳐도 방금 연 시트가 맨 앞에 오도록 */
+    .overlay.z-top { z-index: 40; }
+
     .sheet {
       width: 100%;
       max-width: 380px;
@@ -653,6 +656,8 @@
 
     .sheet-actions { display: flex; gap: 8px; }
 
+    .sheet p.warn { color: #B45309; font-weight: 600; }
+
     .btn {
       flex: 1;
       padding: 12px 14px;
@@ -682,6 +687,55 @@
       font-weight: 700;
       letter-spacing: 0.08em;
       color: var(--accent);
+    }
+
+    /* 1회용 초대 링크 (v2.1.0) — 주소가 길어서 줄바꿈해 보여 준다 */
+    .invite-link {
+      font-size: 12.5px;
+      line-height: 1.5;
+      word-break: break-all;
+      color: var(--accent);
+      font-weight: 700;
+      user-select: text;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .invite-note {
+      margin-top: 8px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-muted);
+      user-select: text;
+    }
+
+    .invite-note.warn { color: #B45309; }
+
+    .invite-btns {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 12px;
+    }
+
+    .invite-code-line {
+      margin-top: 10px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .invite-code-line b {
+      font-family: "JetBrains Mono", monospace;
+      letter-spacing: 0.06em;
+      color: var(--text);
+    }
+
+    .set-row .pill-btn {
+      padding: 6px 12px;
+      font-size: 12.5px;
+      flex-shrink: 0;
     }
 
     .toast {
@@ -1113,6 +1167,7 @@
       object-fit: cover;
       cursor: pointer;
       background: rgba(0, 0, 0, 0.08);
+      image-rendering: auto;
       -webkit-tap-highlight-color: transparent;
     }
 
@@ -1487,6 +1542,30 @@
       border-color: transparent;
     }
 
+    .switch:disabled {
+      cursor: default;
+      opacity: 0.75;
+    }
+
+    .switch.busy {
+      border-style: dashed;
+      color: var(--text);
+    }
+
+    /* 설정 행 아래 상태 안내 (알림 상태·이유) */
+    .set-hint {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--text-muted);
+      padding: 2px 0 11px;
+      border-bottom: 1px solid var(--border);
+      margin-top: -2px;
+    }
+
+    .set-hint.warn { color: #B45309; }
+    .set-hint.ok { color: var(--accent); }
+    .set-hint:empty { display: none; }
+
     .link-btn {
       display: block;
       width: 100%;
@@ -1508,6 +1587,8 @@
       color: var(--text-muted);
       line-height: 1.45;
       margin: -8px 0 12px;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
     }
 
     /* 헤더 버튼이 다섯 개(알림·스토어·초대·설정·프로필)라 좁은 화면은 촘촘하게 */
@@ -1614,7 +1695,7 @@
       <div id="inviteCodeWrap">
         <label class="field-label" for="inviteCodeInput">초대 코드 (선택)</label>
         <input class="text-input" id="inviteCodeInput" type="text" maxlength="8" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="RO-1234" />
-        <div class="hint">초대 코드가 없으면 비워 두세요. 새 방이 만들어지고, 다음 화면에서 가족을 초대할 코드가 나옵니다.</div>
+        <div class="hint" id="inviteCodeHint">초대 코드가 없으면 비워 두세요. 새 방이 만들어지고, 다음 화면에서 가족을 초대할 링크가 나옵니다.</div>
       </div>
       <label class="field-label" for="nickInput">내 이름 (닉네임)</label>
       <input class="text-input" id="nickInput" type="text" maxlength="20" placeholder="예: 로이아빠, 로이엄마, 할머니" />
@@ -1628,19 +1709,24 @@
     </div>
   </div>
 
-  <!-- Invite Sheet -->
+  <!-- Invite Sheet — 1회용 초대 링크 (v2.1.0) -->
   <div class="overlay" id="inviteModal">
     <div class="sheet">
       <h2>가족 초대하기</h2>
-      <p>방에 들어온 누구나 가족을 초대할 수 있어요. 아래 코드를 가족에게 전달하면 바로 들어올 수 있습니다.</p>
+      <p>아래 <b>1회용 초대 링크</b>를 보내면, 가족이 링크를 눌러 닉네임만 입력하고 바로 들어올 수 있어요. 링크는 <b>한 번만</b> 쓸 수 있고, 만들 때마다 주소가 달라져요.</p>
       <div class="invite-box">
-        <div class="invite-code" id="inviteCodeText">생성 중...</div>
-        <div style="margin-top:8px; font-size:12px; color:var(--text-muted); user-select:text;" id="inviteMsgText">코드를 길게 눌러 복사하세요</div>
-        <button class="pill-btn primary" id="copyInviteBtn" type="button" style="margin-top:12px;">코드 복사</button>
+        <div class="invite-link" id="inviteLinkText">링크 만드는 중...</div>
+        <div class="invite-note" id="inviteMsgText">링크를 길게 눌러 복사할 수 있어요</div>
+        <div class="invite-btns">
+          <button class="pill-btn primary" id="copyInviteLinkBtn" type="button">초대 링크 복사</button>
+          <button class="pill-btn" id="shareInviteBtn" type="button">공유하기</button>
+        </div>
+        <div class="invite-code-line">코드로 직접 입력할 때: <b id="inviteCodeText">RO-0000</b></div>
       </div>
+      <p class="hint" id="inviteRegenHint" hidden>이전 링크와 별개의 새 1회용 링크예요. 이전 링크도 아직 안 썼다면 그대로 한 번 쓸 수 있어요.</p>
       <div class="sheet-actions">
         <button class="btn secondary" id="closeInviteBtn" type="button">닫기</button>
-        <button class="btn primary" id="regenInviteBtn" type="button">새 코드 발급</button>
+        <button class="btn primary" id="regenInviteBtn" type="button">새 링크 만들기</button>
       </div>
     </div>
   </div>
@@ -1654,6 +1740,12 @@
         <div class="set-label">새 메시지 알림</div>
         <button class="switch" id="notifySwitch" type="button" aria-pressed="false">🔕 꺼짐</button>
       </div>
+      <div class="set-hint" id="notifyStatusHint" aria-live="polite">방에 입장한 뒤 알림을 켤 수 있어요</div>
+      <div class="set-row" id="pushTestRow" hidden>
+        <div class="set-label">테스트 알림</div>
+        <button class="pill-btn primary" id="pushTestBtn" type="button">테스트 알림 보내기</button>
+      </div>
+      <div class="set-hint" id="pushTestHint" aria-live="polite"></div>
       <div class="set-row">
         <div class="set-label">현재 버전</div>
         <div class="set-value" id="versionText">확인 중…</div>
@@ -1726,7 +1818,8 @@
         tab: "store",
         detail: null,
         heroExpr: "love",
-        trayOpen: false
+        trayOpen: false,
+        inviteFlow: false
       };
 
       /* ── 독립 세션 (피클 X-User 헤더 대신 자체 토큰) ─────
@@ -1810,6 +1903,12 @@
       var profileBtn = document.getElementById("profileBtn");
       var inviteCodeText = document.getElementById("inviteCodeText");
       var inviteMsgText = document.getElementById("inviteMsgText");
+      var inviteLinkText = document.getElementById("inviteLinkText");
+      var inviteCodeWrap = document.getElementById("inviteCodeWrap");
+      var inviteCodeInput = document.getElementById("inviteCodeInput");
+      var inviteRegenHint = document.getElementById("inviteRegenHint");
+      var copyInviteLinkBtn = document.getElementById("copyInviteLinkBtn");
+      var shareInviteBtn = document.getElementById("shareInviteBtn");
       var closeInviteBtn = document.getElementById("closeInviteBtn");
       var regenInviteBtn = document.getElementById("regenInviteBtn");
       var toastEl = document.getElementById("toastEl");
@@ -1842,7 +1941,9 @@
          다운로드: chunk 를 이어받아 Blob 으로 조립 (화면에 보일 때만) */
       var UPLOAD_CHUNK = 96 * 1024;
       var MAX_UPLOAD = 20 * 1024 * 1024;
-      var THUMB_MAX_CHARS = 11000;
+      /* 썸네일 한도 — server.py 의 THUMB_MAX_CHARS 와 같은 값.
+         긴 변 720px · JPEG 0.85 (보통 40~120KB)가 그대로 저장된다. */
+      var THUMB_MAX_CHARS = 180000;
       var mediaCache = new Map();
       var viewerMsg = null;
 
@@ -1974,8 +2075,14 @@
         img.className = "media-img" + (msg.thumb ? "" : " loading");
         img.alt = msg.media_name || "사진";
         img.decoding = "async";
-        if (msg.thumb) img.src = msg.thumb;
-        else {
+        if (msg.thumb) {
+          img.src = msg.thumb;
+          /* 720px 썸네일보다 더 크게 그려지는 화면(태블릿·가로 화면)에서는
+             뷰포트에 들어올 때 원본(/api/media/<id>)으로 부드럽게 교체한다. */
+          img.setAttribute("data-full-media", msg.media_id);
+          img.setAttribute("data-full-chunks", msg.media_chunks || 0);
+          img.setAttribute("data-full-mime", msg.media_mime || "");
+        } else {
           img.setAttribute("data-lazy-media", msg.media_id);
           img.setAttribute("data-lazy-chunks", msg.media_chunks || 0);
           img.setAttribute("data-lazy-mime", msg.media_mime || "");
@@ -1986,6 +2093,53 @@
           openViewer(msg);
         });
         return img;
+      }
+
+      /* ── 뷰포트에 들어온 사진만 원본으로 교체 ────────────
+         썸네일이 화면보다 작게 그려지는 폰(248px × DPR ≤ 720)에서는
+         원본을 받지 않는다 — 데이터를 아끼고도 선명하다. */
+      var fullIO = null;
+
+      function wantsOriginal(img) {
+        var dpr = window.devicePixelRatio || 1;
+        var box = Math.max(img.clientWidth || 0, img.clientHeight || 0);
+        var natural = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);
+        return box > 0 && natural > 0 && box * dpr > natural * 1.15;
+      }
+
+      function loadFullImage(img) {
+        var mid = img.getAttribute("data-full-media");
+        if (!mid) return;
+        var chunks = parseInt(img.getAttribute("data-full-chunks"), 10) || 0;
+        var mime = img.getAttribute("data-full-mime") || "";
+        img.removeAttribute("data-full-media");
+        fetchMedia({ media_id: mid, media_chunks: chunks, media_mime: mime }).then(function (rec) {
+          // 흐린 썸네일이 먼저 사라지며 깜빡이지 않도록 다 디코딩한 뒤 바꾼다
+          var probe = new Image();
+          probe.onload = function () { img.src = rec.url; };
+          probe.src = rec.url;
+        }).catch(function () {});
+      }
+
+      function observeFullMedia() {
+        var nodes = messagesEl.querySelectorAll("img[data-full-media]");
+        if (!nodes.length) return;
+        if (typeof IntersectionObserver === "undefined") {
+          for (var k = 0; k < nodes.length; k++) {
+            if (wantsOriginal(nodes[k])) loadFullImage(nodes[k]);
+          }
+          return;
+        }
+        if (!fullIO) {
+          fullIO = new IntersectionObserver(function (entries) {
+            for (var i = 0; i < entries.length; i++) {
+              if (!entries[i].isIntersecting) continue;
+              fullIO.unobserve(entries[i].target);
+              if (wantsOriginal(entries[i].target)) loadFullImage(entries[i].target);
+            }
+          }, { root: messagesEl, rootMargin: "200px 0px" });
+        }
+        for (var j = 0; j < nodes.length; j++) fullIO.observe(nodes[j]);
       }
 
       function cardNode(msg, kind) {
@@ -2208,12 +2362,28 @@
         } catch (e) { return ""; }
       }
 
-      /* 사진: 긴 변 1600px·JPEG 0.82 로 줄이고 160px 썸네일을 만든다. GIF는 원본 유지. */
+      /* 썸네일을 "선명하게 살리는" 헬퍼.
+         720px·0.85 로 먼저 만들고, 전송 한도(THUMB_MAX_CHARS)를 넘으면 화질을
+         단계적으로 낮춰서 반드시 한도를 통과시킨다 (예전처럼 버려지지 않는다). */
+      function makeThumb(img, max, quality) {
+        var q = quality || 0.85;
+        var data = drawThumb(img, max, q);
+        while (data && data.length > THUMB_MAX_CHARS && q > 0.5) {
+          q = Math.round((q - 0.1) * 100) / 100;
+          data = drawThumb(img, max, q);
+        }
+        if (data && data.length > THUMB_MAX_CHARS) {
+          data = drawThumb(img, Math.max(320, Math.round(max * 0.7)), 0.72);
+        }
+        return data && data.length <= THUMB_MAX_CHARS ? data : "";
+      }
+
+      /* 사진: 긴 변 1600px·JPEG 0.82 로 줄이고 **긴 변 720px·0.85 썸네일**을 만든다. GIF는 원본 유지. */
       function prepareImage(file) {
         return new Promise(function (resolve, reject) {
           loadImageEl(file).then(function (loaded) {
             var img = loaded.img;
-            var thumb = drawThumb(img, 160, 0.55);
+            var thumb = makeThumb(img, 720, 0.85);
             var isGif = /gif/i.test(file.type || "") || /\.gif$/i.test(file.name || "");
             if (isGif) {
               try { URL.revokeObjectURL(loaded.url); } catch (e) {}
@@ -2955,7 +3125,10 @@
         col.appendChild(line);
         row.appendChild(col);
         messagesEl.appendChild(row);
-        if (msg.msg_type === "image" && msg.media_id && !msg.thumb) observeLazyMedia();
+        if (msg.msg_type === "image" && msg.media_id) {
+          if (!msg.thumb) observeLazyMedia();
+          observeFullMedia();
+        }
       }
 
       function fetchMessages(initial) {
@@ -2985,6 +3158,7 @@
           if (initial || added) {
             messagesEl.scrollTop = messagesEl.scrollHeight;
             observeLazyMedia();
+            observeFullMedia();
           }
         }).catch(function () {});
       }
@@ -3006,33 +3180,70 @@
 
       var selectedColor = COLORS[0];
 
+      /* ── 시트 모달 겹침 방지 ─────────────────────────────
+         profileModal·inviteModal·settingsModal 은 같은 .overlay z-index 를 쓰고
+         DOM 순서대로 그려진다. 두 개가 동시에 open 이면 뒤에 있는 시트가
+         가려져 "버튼을 눌러도 아무 반응이 없다" 처럼 보인다.
+         시트는 하나만 열고, 방금 연 시트를 맨 앞(z-top)에 둔다. */
+      var SHEET_MODALS = ["profileModal", "inviteModal", "settingsModal"];
+
+      function closeSheets(except) {
+        SHEET_MODALS.forEach(function (id) {
+          if (id === except) return;
+          var el = document.getElementById(id);
+          if (!el) return;
+          el.classList.remove("open");
+          el.classList.remove("z-top");
+        });
+      }
+
+      function openSheet(id) {
+        closeSheets(id);
+        SHEET_MODALS.forEach(function (other) {
+          var el = document.getElementById(other);
+          if (el) el.classList.toggle("z-top", other === id);
+        });
+        var target = document.getElementById(id);
+        if (target) target.classList.add("open");
+        return target;
+      }
+
+      function isSheetOpen(id) {
+        var el = document.getElementById(id);
+        return !!(el && el.classList.contains("open"));
+      }
+
       function openProfileModal(firstTime) {
         renderColorPicker();
         if (firstTime) {
+          state.inviteFlow = false;
+          pendingInviteToken = "";
           profileTitle.textContent = "로톡 입장하기";
           profileDesc.textContent = "가족들이 알아볼 수 있는 이름을 정해 주세요. 방 인원수는 누구에게도 보이지 않아요.";
+          profileDesc.className = "";
           saveProfileBtn.textContent = "입장하기";
           cancelProfileBtn.style.display = "none";
-          inviteCodeWrap.style.display = "block";
+          setInviteCodeField(true, INVITE_CODE_HINT);
         } else {
           profileTitle.textContent = "내 프로필 바꾸기";
           profileDesc.textContent = "로톡에서 보일 이름과 말풍선 색을 바꿀 수 있어요.";
+          profileDesc.className = "";
           saveProfileBtn.textContent = "저장하기";
           cancelProfileBtn.style.display = "block";
-          inviteCodeWrap.style.display = "none";
+          setInviteCodeField(false);
         }
-        profileModal.classList.add("open");
+        openSheet("profileModal");
       }
 
       function checkMe() {
-        if (!token) { openProfileModal(true); return; }
-        fetch("api/me").then(function (res) {
+        if (!token) { openProfileModal(true); return Promise.resolve(false); }
+        return fetch("api/me").then(function (res) {
           if (res.status === 401) return null;   // 세션 만료 → 다시 입장
           if (!res.ok) throw new Error("unavailable"); // 오프라인·서버 오류
           return res.json();
         }).then(function (data) {
-          if (data === null) { setToken(""); openProfileModal(true); return; }
-          if (!data || !data.joined) { openProfileModal(true); return; }
+          if (data === null) { setToken(""); openProfileModal(true); return false; }
+          if (!data || !data.joined) { openProfileModal(true); return false; }
           state.joined = true;
           nickInput.value = data.nickname || "";
           selectedColor = data.color || COLORS[0];
@@ -3042,9 +3253,11 @@
           ensureMine();
           loadPushStatus().then(syncSubscription);
           if (/[?&]open=store/.test(location.search)) openStore("store");
+          return true;
         }).catch(function () {
           // 연결이 안 되면 토큰을 지우지 않는다 — 다시 연결되면 그대로 이어진다
           showToast("연결을 확인해 주세요. 연결되면 대화가 이어져요.");
+          return null;
         });
       }
 
@@ -3066,26 +3279,46 @@
           return;
         }
 
-        /* 첫 입장: 초대 코드(선택) + 닉네임 + 색 → 세션 토큰 발급 */
-        var code = (inviteCodeInput.value || "").trim().toUpperCase();
+        /* 첫 입장: 닉네임 + (초대 링크 토큰 또는 초대 코드) → 세션 토큰 발급 */
+        var body = { nickname: nickname, color: selectedColor };
+        if (state.inviteFlow && pendingInviteToken) {
+          body.invite_token = pendingInviteToken;
+        } else {
+          body.invite_code = (inviteCodeInput.value || "").trim().toUpperCase();
+        }
         saveProfileBtn.disabled = true;
         fetch("api/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ invite_code: code, nickname: nickname, color: selectedColor })
+          body: JSON.stringify(body)
         }).then(function (res) { return res.json(); }).then(function (data) {
-          if (!data.ok) { showToast(data.error || "입장에 실패했어요."); return; }
+          if (!data.ok) {
+            if (data.reason === "used" || data.reason === "invalid") {
+              // 링크는 이미 썼거나 잘못됐다 — 코드 입력란을 열어 준다
+              state.inviteFlow = false;
+              pendingInviteToken = "";
+              profileDesc.textContent = data.error || "이미 사용된 초대 링크예요.";
+              profileDesc.className = "warn";
+              setInviteCodeField(true, INVITE_CODE_HINT_RETRY);
+              return;
+            }
+            showToast(data.error || "입장에 실패했어요.");
+            return;
+          }
           setToken(data.token);
           state.joined = true;
+          state.inviteFlow = false;
+          pendingInviteToken = "";
+          clearInviteQuery();
           profileModal.classList.remove("open");
           fetchMessages(true);
           startPolling();
           ensureMine(true);
-          if (data.invite_code) {
+          if (data.new_room && data.invite_url) {
             showToast("새 방이 만들어졌어요!");
-            inviteModal.classList.add("open");
-            inviteCodeText.textContent = data.invite_code;
-            inviteMsgText.textContent = "우리 가족 톡방 'ROtalk(로톡)' 초대 코드: " + data.invite_code + " (길게 눌러 복사)";
+            openInviteSheet({ url: data.invite_url, token: data.invite_token, code: data.invite_code });
+          } else if (data.invite_used) {
+            showToast("초대 링크로 입장했어요!");
           } else {
             showToast("입장했어요!");
           }
@@ -3099,43 +3332,145 @@
 
       profileBtn.addEventListener("click", function () { openProfileModal(false); });
 
-      /* ── 초대 ───────────────────────────────────────────── */
-      function loadNewInviteCode() {
-        inviteCodeText.textContent = "생성 중...";
-        inviteMsgText.textContent = "코드를 길게 눌러 복사하세요";
-        fetch("api/invite", { method: "POST" }).then(function (res) { return res.json(); }).then(function (data) {
-          if (data.ok) {
-            inviteCodeText.textContent = data.code;
-            inviteMsgText.textContent = "우리 가족 톡방 'ROtalk(로톡)' 초대 코드: " + data.code + " (길게 눌러 복사)";
-          } else {
-            inviteCodeText.textContent = "오류";
+      /* ── 1회용 초대 링크 ─────────────────────────────────
+         /?invite=<token> 로 들어오면 코드 입력 없이 닉네임만 받아 입장한다.
+         링크는 서버에서 딱 한 번만 사용 처리되고, 만들 때마다 주소가 달라진다. */
+      var inviteLinkValue = "";
+      var pendingInviteToken = "";
+
+      function setInviteCodeField(show, hint) {
+        if (inviteCodeWrap) inviteCodeWrap.style.display = show ? "block" : "none";
+        var hintEl = document.getElementById("inviteCodeHint");
+        if (hintEl && hint) hintEl.textContent = hint;
+      }
+
+      var INVITE_CODE_HINT = "초대 코드가 없으면 비워 두세요. 새 방이 만들어지고, 다음 화면에서 가족을 초대할 링크가 나옵니다.";
+      var INVITE_CODE_HINT_RETRY = "새 초대 코드를 받으셨다면 여기에 입력해 주세요. 비워 두면 내가 새 방을 만들게 돼요.";
+
+      function inviteTokenFromUrl() {
+        var m = /[?&]invite=([A-Za-z0-9_-]{16,80})/.exec(location.search || "");
+        return m ? m[1] : "";
+      }
+
+      function clearInviteQuery() {
+        try {
+          if (/[?&]invite=/.test(location.search || "")) {
+            history.replaceState({}, "", location.pathname + location.hash);
           }
-        }).catch(function () { inviteCodeText.textContent = "오류"; });
+        } catch (e) {}
+      }
+
+      function showInviteEntry(token, notice, tone) {
+        state.inviteFlow = !!token;
+        pendingInviteToken = token || "";
+        renderColorPicker();
+        profileTitle.textContent = "로톡 입장";
+        profileDesc.textContent = notice;
+        profileDesc.className = tone === "warn" ? "warn" : "";
+        saveProfileBtn.textContent = "입장하기";
+        cancelProfileBtn.style.display = "none";
+        setInviteCodeField(!token, token ? INVITE_CODE_HINT : INVITE_CODE_HINT_RETRY);   // 링크로 들어오면 코드 입력란은 숨긴다
+        openSheet("profileModal");
+        setTimeout(function () { try { nickInput.focus(); } catch (e) {} }, 250);
+      }
+
+      function beginInviteEntry(token) {
+        return fetch("api/invite/check?token=" + encodeURIComponent(token))
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d && d.valid) {
+              showInviteEntry(token, "초대 링크로 들어오셨어요 · 닉네임만 입력하면 바로 입장돼요", "");
+            } else if (d && d.reason === "used") {
+              showInviteEntry("", "이미 사용된 초대 링크예요. 새 링크를 받거나 초대 코드를 입력해 주세요.", "warn");
+            } else {
+              showInviteEntry("", "초대 링크가 올바르지 않아요. 새 링크를 받거나 초대 코드를 입력해 주세요.", "warn");
+            }
+            return d;
+          })
+          .catch(function () {
+            showInviteEntry("", "초대 링크를 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.", "warn");
+            return null;
+          });
+      }
+
+      function renderInvite(data) {
+        // 주소는 브라우저가 보고 있는 origin 으로 만든다 (https·사용자 도메인 그대로).
+        var url = data && data.token
+          ? location.origin + "/?invite=" + data.token
+          : (data && data.invite_url) || "";
+        inviteLinkValue = url;
+        inviteLinkText.textContent = url || "링크를 만들지 못했어요";
+        inviteCodeText.textContent = (data && data.code) || "----";
+        inviteMsgText.textContent = "한 번만 쓸 수 있는 링크예요. 가족에게 그대로 보내 주세요.";
+        inviteMsgText.className = "invite-note";
+      }
+
+      function inviteFailed(message) {
+        inviteLinkValue = "";
+        inviteLinkText.textContent = "링크를 만들지 못했어요";
+        inviteMsgText.textContent = message;
+        inviteMsgText.className = "invite-note warn";
+      }
+
+      function loadNewInviteLink(isRegen) {
+        if (isRegen) inviteRegenHint.hidden = true;
+        inviteLinkText.textContent = "링크 만드는 중...";
+        inviteMsgText.textContent = "잠시만요";
+        inviteMsgText.className = "invite-note";
+        fetch("api/invite", { method: "POST" }).then(function (res) { return res.json(); }).then(function (data) {
+          if (data && data.ok) {
+            renderInvite(data);
+            inviteRegenHint.hidden = !isRegen;
+            if (isRegen) showToast("새 1회용 링크를 만들었어요");
+          } else {
+            inviteFailed((data && data.error) || "잠시 후 다시 시도해 주세요.");
+          }
+        }).catch(function () { inviteFailed("연결을 확인하고 다시 시도해 주세요."); });
+      }
+
+      function openInviteSheet(data) {
+        openSheet("inviteModal");
+        inviteRegenHint.hidden = true;
+        if (data) renderInvite(data);
+        else loadNewInviteLink(false);
+      }
+
+      /* 복사는 막혀 있는 브라우저가 있어서, 실패하면 길게 눌러 복사하도록 안내한다. */
+      function copyInviteLink() {
+        if (!inviteLinkValue) { showToast("링크를 먼저 만들어 주세요."); return; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(inviteLinkValue).then(function () {
+            showToast("초대 링크를 복사했어요!");
+          }).catch(function () {
+            showToast("복사가 막혀 있어요. 링크를 길게 눌러 복사해 주세요.");
+          });
+        } else {
+          showToast("링크를 길게 눌러 복사해 주세요.");
+        }
+      }
+
+      function shareInviteLink() {
+        if (!inviteLinkValue) { showToast("링크를 먼저 만들어 주세요."); return; }
+        if (navigator.share) {
+          navigator.share({
+            title: "로톡 가족 톡방 초대",
+            text: "로톡 가족 톡방 초대 링크예요. 한 번만 쓸 수 있어요.",
+            url: inviteLinkValue
+          }).catch(function () {});
+          return;
+        }
+        copyInviteLink();
       }
 
       inviteBtn.addEventListener("click", function () {
         if (!state.joined) { openProfileModal(true); return; }
-        inviteModal.classList.add("open");
-        loadNewInviteCode();
+        openInviteSheet(null);
       });
 
       closeInviteBtn.addEventListener("click", function () { inviteModal.classList.remove("open"); });
-      regenInviteBtn.addEventListener("click", loadNewInviteCode);
-
-      /* 복사는 막혀 있는 브라우저가 많아서, 실패하면 길게 눌러 복사하도록 안내한다. */
-      copyInviteBtn.addEventListener("click", function () {
-        var code = (inviteCodeText.textContent || "").trim();
-        if (!/^RO-[0-9]{4}$/.test(code)) { showToast("코드를 먼저 발급해 주세요."); return; }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(code).then(function () {
-            showToast("초대 코드를 복사했어요!");
-          }).catch(function () {
-            showToast("복사가 막혀 있어요. 코드를 길게 눌러 복사해 주세요.");
-          });
-        } else {
-          showToast("코드를 길게 눌러 복사해 주세요.");
-        }
-      });
+      regenInviteBtn.addEventListener("click", function () { loadNewInviteLink(true); });
+      copyInviteLinkBtn.addEventListener("click", copyInviteLink);
+      shareInviteBtn.addEventListener("click", shareInviteLink);
 
       /* ── 전송 ───────────────────────────────────────────── */
       function sendSticker(sid) {
@@ -3242,6 +3577,10 @@
       var updateLaterBtn = document.getElementById("updateLaterBtn");
       var notifyBtn = document.getElementById("notifyBtn");
       var notifySwitch = document.getElementById("notifySwitch");
+      var notifyStatusHint = document.getElementById("notifyStatusHint");
+      var pushTestRow = document.getElementById("pushTestRow");
+      var pushTestBtn = document.getElementById("pushTestBtn");
+      var pushTestHint = document.getElementById("pushTestHint");
       var installSettingsBtn = document.getElementById("installSettingsBtn");
 
       function storageLabel(kind) {
@@ -3347,33 +3686,126 @@
       }
 
       function openSettings() {
-        settingsModal.classList.add("open");
+        openSheet("settingsModal");
         renderVersionBlock();
         refreshVersion(false);
         loadPushStatus();
       }
 
       /* ── 새 메시지 알림 (Web Push) ────────────────────── */
-      var pushState = { subscribed: false, muted: false, busy: false };
+      var pushState = { subscribed: false, muted: false, busy: false, busyText: "", lastError: "" };
+
+      /* 알림이 안 될 때는 이유를 그대로 보여 준다 — "아무 반응 없음" 으로 두지 않는다 */
+      var PUSH_ERROR_TEXT = {
+        "no-sw": "이 브라우저에서는 알림을 켤 수 없어요. 홈 화면에 설치한 로톡에서 다시 시도해 주세요",
+        "not-joined": "방에 입장한 뒤 알림을 켤 수 있어요",
+        "denied": "브라우저 알림 권한이 차단돼 있어요. 크롬 사이트 설정에서 허용해 주세요",
+        "dismissed": "알림 권한 요청을 닫았어요. 다시 누르고 '허용'을 선택해 주세요",
+        "sw-timeout": "알림 준비(서비스 워커)가 응답하지 않아요. 잠시 후 다시 시도해 주세요",
+        "no-key": "서버에서 알림 키를 받지 못했어요. 잠시 후 다시 시도해 주세요",
+        "subscribe": "이 기기에서 알림을 등록하지 못했어요. 잠시 후 다시 시도해 주세요",
+        "register": "서버에 이 기기를 등록하지 못했어요. 연결을 확인하고 다시 시도해 주세요",
+        "mute": "알림 설정을 바꾸지 못했어요. 연결을 확인하고 다시 시도해 주세요"
+      };
 
       function pushSupported() {
         return ("Notification" in window) && ("serviceWorker" in navigator) &&
           ("PushManager" in window);
       }
 
+      function notifyIsOn() {
+        return !!(pushState.subscribed && !pushState.muted);
+      }
+
+      /* 설정 시트의 상태 문구 — 왜 안 되는지 / 지금 어떤 상태인지 */
+      function renderNotifyHint() {
+        if (!notifyStatusHint) return;
+        var text = "";
+        var tone = "";
+
+        if (!pushSupported()) {
+          text = PUSH_ERROR_TEXT["no-sw"];
+          tone = "warn";
+        } else if (!state.joined) {
+          text = PUSH_ERROR_TEXT["not-joined"];
+          tone = "warn";
+        } else if (pushState.busy) {
+          text = pushState.busyText || "알림 설정을 바꾸는 중…";
+        } else if (pushState.lastError && PUSH_ERROR_TEXT[pushState.lastError]) {
+          text = PUSH_ERROR_TEXT[pushState.lastError];
+          tone = "warn";
+        } else if (Notification.permission === "denied") {
+          text = PUSH_ERROR_TEXT["denied"];
+          tone = "warn";
+        } else if (notifyIsOn()) {
+          text = "새 메시지가 오면 상단 알림으로 알려드려요";
+          tone = "ok";
+        } else if (pushState.subscribed && pushState.muted) {
+          text = "알림이 꺼져 있어요. 앱을 열지 않으면 새 메시지를 바로 보지 못해요";
+          tone = "warn";
+        } else if (Notification.permission === "granted") {
+          text = "알림을 켜면 새 메시지를 상단 알림으로 알려드려요";
+        } else {
+          text = "알림을 켜면 브라우저가 권한을 물어봐요";
+        }
+
+        notifyStatusHint.textContent = text;
+        notifyStatusHint.className = "set-hint" + (tone ? " " + tone : "");
+      }
+
       function renderNotifyUI() {
-        var on = pushState.subscribed && !pushState.muted;
+        var on = notifyIsOn();
         if (notifyBtn) {
           notifyBtn.textContent = on ? "🔔" : "🔕";
           notifyBtn.classList.toggle("on", on);
           notifyBtn.setAttribute("aria-pressed", on ? "true" : "false");
           notifyBtn.setAttribute("aria-label", on ? "알림 끄기" : "알림 켜기");
         }
-        if (notifySwitch) {
+        if (notifySwitch && !pushState.busy) {
           notifySwitch.textContent = on ? "🔔 켜짐" : "🔕 꺼짐";
           notifySwitch.classList.toggle("on", on);
           notifySwitch.setAttribute("aria-pressed", on ? "true" : "false");
         }
+        // 테스트 알림은 알림이 켜져 있을 때만 보인다 (눌러도 의미가 없다)
+        if (pushTestRow) pushTestRow.hidden = !on;
+        if (!on && pushTestHint) { pushTestHint.textContent = ""; pushTestHint.className = "set-hint"; }
+        renderNotifyHint();
+      }
+
+      function renderTestHint(text, tone) {
+        if (!pushTestHint) return;
+        pushTestHint.textContent = text || "";
+        pushTestHint.className = "set-hint" + (tone ? " " + tone : "");
+      }
+
+      /* 진행 중 표시 — 누르자마자 바뀌어야 "눌렸다" 는 게 보인다 */
+      function setNotifyBusy(busy, label) {
+        pushState.busy = !!busy;
+        pushState.busyText = busy ? (label || "설정 중…") : "";
+        if (busy) pushState.lastError = "";
+        if (notifySwitch) {
+          notifySwitch.disabled = !!busy;
+          notifySwitch.classList.toggle("busy", !!busy);
+          notifySwitch.setAttribute("aria-busy", busy ? "true" : "false");
+          if (busy) {
+            notifySwitch.textContent = "⏳ " + pushState.busyText;
+          } else {
+            notifySwitch.classList.toggle("on", notifyIsOn());
+            notifySwitch.textContent = notifyIsOn() ? "🔔 켜짐" : "🔕 꺼짐";
+          }
+        }
+        if (notifyBtn) {
+          notifyBtn.disabled = !!busy;
+          notifyBtn.setAttribute("aria-busy", busy ? "true" : "false");
+        }
+        renderNotifyHint();
+      }
+
+      function pushFailed(reason) {
+        pushState.lastError = reason && PUSH_ERROR_TEXT[reason] ? reason : "subscribe";
+        var text = PUSH_ERROR_TEXT[pushState.lastError];
+        renderNotifyUI();
+        showToast(text);
       }
 
       function loadPushStatus() {
@@ -3414,44 +3846,97 @@
         }).then(function (r) { return r.json(); });
       }
 
+      /* navigator.serviceWorker.ready 는 활성 워커가 없으면 계속 기다린다.
+         6초 안에 안 오면 이미 등록된 워커(getRegistration)로 대신한다. */
+      function readyRegistration(timeoutMs) {
+        if (!("serviceWorker" in navigator)) return Promise.reject(new Error("no-sw"));
+        return new Promise(function (resolve, reject) {
+          var settled = false;
+          var timer = setTimeout(function () { fallback(); }, timeoutMs || 6000);
+
+          function finish(fn, value) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            fn(value);
+          }
+
+          function fallback() {
+            if (!navigator.serviceWorker.getRegistration) {
+              finish(reject, new Error("sw-timeout"));
+              return;
+            }
+            navigator.serviceWorker.getRegistration().then(function (reg) {
+              if (reg) finish(resolve, reg);
+              else finish(reject, new Error("sw-timeout"));
+            }).catch(function () { finish(reject, new Error("sw-timeout")); });
+          }
+
+          try {
+            navigator.serviceWorker.ready.then(function (reg) {
+              finish(resolve, reg);
+            }).catch(function () { fallback(); });
+          } catch (e) {
+            fallback();
+          }
+        });
+      }
+
       function enableNotifications() {
         if (pushState.busy) return;
-        if (!pushSupported()) {
-          showToast("이 브라우저에서는 알림을 켤 수 없어요. 홈 화면에 설치한 로톡에서 다시 시도해 주세요.");
+        if (!state.joined) {
+          pushFailed("not-joined");
           return;
         }
-        pushState.busy = true;
-        Notification.requestPermission().then(function (perm) {
-          if (perm !== "granted") {
-            showToast("알림 권한이 꺼져 있어요. 브라우저 설정에서 로톡 알림을 허용해 주세요.");
-            return null;
-          }
-          return navigator.serviceWorker.ready.then(function (reg) {
-            return fetch("api/push/key").then(function (r) { return r.json(); }).then(function (k) {
-              if (!k || !k.ok || !k.public_key) throw new Error("no-key");
-              return reg.pushManager.getSubscription().then(function (existing) {
-                if (existing) return existing;
-                return reg.pushManager.subscribe({
-                  userVisibleOnly: true,
-                  applicationServerKey: b64ToUint8(k.public_key)
-                });
-              });
+        if (!pushSupported()) {
+          pushFailed("no-sw");
+          return;
+        }
+        setNotifyBusy(true, "켜는 중…");
+        Promise.resolve().then(function () {
+          return Notification.requestPermission();
+        }).then(function (perm) {
+          if (perm === "granted") return perm;
+          throw new Error(perm === "denied" ? "denied" : "dismissed");
+        }).then(function () {
+          return readyRegistration(6000);
+        }).then(function (reg) {
+          return fetch("api/push/key", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (k) {
+            if (!k || !k.ok || !k.public_key) throw new Error("no-key");
+            return reg.pushManager.getSubscription().then(function (existing) {
+              if (existing) return existing;
+              return reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: b64ToUint8(k.public_key)
+              }).catch(function () { throw new Error("subscribe"); });
             });
-          }).then(function (sub) {
-            return registerSubscription(sub);
-          }).then(function (res) {
-            if (!res || !res.ok) throw new Error("register");
-            pushState.subscribed = true;
-            pushState.muted = false;
-            renderNotifyUI();
-            showToast("알림을 켰어요. 새 메시지가 오면 알려 드릴게요.");
           });
-        }).catch(function () {
-          showToast("알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.");
-        }).then(function () { pushState.busy = false; });
+        }).then(function (sub) {
+          if (!sub) throw new Error("subscribe");
+          return registerSubscription(sub).then(function (res) {
+            if (!res || !res.ok) throw new Error("register");
+            return res;
+          });
+        }).then(function () {
+          pushState.subscribed = true;
+          pushState.muted = false;
+          pushState.lastError = "";
+          renderNotifyUI();
+          showToast("알림을 켰어요. 새 메시지가 오면 알려 드릴게요.");
+        }).catch(function (err) {
+          pushFailed(err && err.message);
+        }).then(function () {
+          setNotifyBusy(false);
+        });
       }
 
       function setMuted(muted) {
+        if (pushState.busy) return Promise.resolve(null);
+        if (!state.joined) {
+          pushFailed("not-joined");
+          return Promise.resolve(null);
+        }
+        setNotifyBusy(true, muted ? "바꾸는 중…" : "켜는 중…");
         return fetch("api/push/mute", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -3460,18 +3945,27 @@
           if (!res || !res.ok) throw new Error("mute");
           pushState.subscribed = !!res.subscribed;
           pushState.muted = !!res.muted;
+          pushState.lastError = "";
           renderNotifyUI();
           showToast(muted ? "알림을 껐어요. 앱 안에서만 새 메시지가 보여요." : "알림을 다시 켰어요.");
         }).catch(function () {
-          showToast("알림 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.");
+          pushFailed("mute");
+        }).then(function () {
+          setNotifyBusy(false);
+          return null;
         });
       }
 
       function toggleNotifications() {
-        if (!state.joined) { openProfileModal(true); return; }
         if (pushState.busy) return;
-        var on = pushState.subscribed && !pushState.muted;
-        if (on) { setMuted(true); return; }
+        if (!state.joined) {
+          /* 설정 시트가 열려 있으면 먼저 닫고, 입장 시트를 맨 앞에 띄우다 */
+          openSheet("profileModal");
+          showToast("먼저 방에 입장하면 알림을 켤 수 있어요");
+          renderNotifyHint();
+          return;
+        }
+        if (notifyIsOn()) { setMuted(true); return; }
         if (pushState.subscribed && pushState.muted) {
           if (pushSupported() && Notification.permission !== "granted") { enableNotifications(); return; }
           setMuted(false);
@@ -3490,8 +3984,96 @@
         }).catch(function () { return null; });
       }
 
+      /* ── 테스트 알림 · 알림 다시 연결 (v2.1.0) ───────────
+         "알림이 전혀 안 온다" 의 가장 흔한 원인은 서버 VAPID 키가 바뀐 뒤에도
+         예전 키로 만들어진 구독이 남아 있는 경우(푸시 서비스가 401/403 으로 거절)
+         또는 만료된 구독(410)이다. 테스트 발송 결과를 그대로 보여 주고,
+         필요하면 이 기기의 구독을 지금 키로 새로 만든 뒤 한 번 더 보낸다. */
+      function needsPushReconnect(d) {
+        var text = String((d && d.error) || "") + " " + JSON.stringify((d && d.results) || []);
+        return /(^|\D)(401|403|404|410)(\D|$)/.test(text) ||
+          /Unauthorized|Forbidden|mismatch|Mismatch|expired|Gone|dropped/i.test(text);
+      }
+
+      function reconnectPush() {
+        if (!pushSupported()) { pushFailed("no-sw"); return Promise.resolve(false); }
+        setNotifyBusy(true, "다시 연결 중…");
+        return readyRegistration(6000).then(function (reg) {
+          return fetch("api/push/key", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (k) {
+            if (!k || !k.ok || !k.public_key) throw new Error("no-key");
+            return reg.pushManager.getSubscription().then(function (existing) {
+              if (!existing) return null;
+              return existing.unsubscribe().catch(function () { return null; });
+            }).then(function () {
+              return reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: b64ToUint8(k.public_key)
+              }).catch(function () { throw new Error("subscribe"); });
+            });
+          });
+        }).then(function (sub) {
+          if (!sub) throw new Error("subscribe");
+          return registerSubscription(sub).then(function (res) {
+            if (!res || !res.ok) throw new Error("register");
+            return res;
+          });
+        }).then(function () {
+          pushState.subscribed = true;
+          pushState.muted = false;
+          pushState.lastError = "";
+          renderNotifyUI();
+          showToast("이 기기의 알림을 새로 연결했어요");
+          return true;
+        }).catch(function (err) {
+          pushFailed(err && err.message);
+          return false;
+        }).then(function (ok) {
+          setNotifyBusy(false);
+          return ok;
+        });
+      }
+
+      function testPush(allowReconnect) {
+        if (pushState.busy) return;
+        if (!notifyIsOn()) { showToast("알림을 먼저 켜 주세요."); return; }
+        setNotifyBusy(true, "테스트 보내는 중…");
+        renderTestHint("테스트 알림을 보내는 중이에요…", "");
+        fetch("api/push/test", { method: "POST" })
+          .then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (d) {
+              return { status: r.status, data: d || {} };
+            });
+          })
+          .then(function (res) {
+            var d = res.data || {};
+            if (d.ok && d.sent > 0) {
+              renderTestHint("테스트 알림을 보냈어요. 화면 위쪽 알림을 확인해 주세요.", "ok");
+              showToast("테스트 알림을 보냈어요");
+              return null;
+            }
+            var reason = d.error || ("알림 발송에 실패했어요 (" + res.status + ")");
+            if (allowReconnect !== false && (!d.subscribed || needsPushReconnect(d))) {
+              renderTestHint("이 기기의 알림 연결이 오래됐어요. 새로 연결하고 다시 보낼게요…", "");
+              setNotifyBusy(false);
+              return reconnectPush().then(function (ok) {
+                if (ok) return testPush(false);
+                renderTestHint(reason, "warn");
+                return null;
+              });
+            }
+            renderTestHint(reason, "warn");
+            showToast("테스트 알림이 실패했어요. 설정 안내를 확인해 주세요.");
+            return null;
+          })
+          .catch(function () {
+            renderTestHint("테스트 알림을 보내지 못했어요. 연결을 확인하고 다시 시도해 주세요.", "warn");
+          })
+          .then(function () { setNotifyBusy(false); });
+      }
+
       notifyBtn.addEventListener("click", toggleNotifications);
       if (notifySwitch) notifySwitch.addEventListener("click", toggleNotifications);
+      if (pushTestBtn) pushTestBtn.addEventListener("click", function () { testPush(true); });
       settingsBtn.addEventListener("click", openSettings);
       closeSettingsBtn.addEventListener("click", function () { settingsModal.classList.remove("open"); });
       settingsModal.addEventListener("click", function (e) {
@@ -3585,7 +4167,21 @@
       }
 
       refreshVersion(false);
-      checkMe();
+      (function boot() {
+        var inviteToken = inviteTokenFromUrl();
+        if (!inviteToken) { checkMe(); return; }
+        if (!token) { beginInviteEntry(inviteToken); return; }
+        // 이미 입장한 기기에서 링크를 눌렀다면 대화로 바로 들어가고 주소만 정리한다
+        // (방을 바꾸지 않고, 링크도 쓰지 않은 채로 둔다 — 다른 가족이 그대로 쓸 수 있게)
+        checkMe().then(function (joined) {
+          if (joined === true) {
+            clearInviteQuery();
+            showToast("이미 로톡 방에 입장해 있어요. 초대 링크는 그대로 남아 있어요.");
+          } else if (joined === false) {
+            beginInviteEntry(inviteToken);
+          }
+        });
+      })();
     })();
   </script>
 </body>

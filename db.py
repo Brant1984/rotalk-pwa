@@ -524,7 +524,11 @@ def schema_statements():
             code TEXT PRIMARY KEY,
             room_id TEXT NOT NULL,
             created_by TEXT NOT NULL,
-            created_at BIGINT NOT NULL
+            created_at BIGINT NOT NULL,
+            token TEXT NOT NULL DEFAULT '',
+            one_time SMALLINT NOT NULL DEFAULT 0,
+            used_at BIGINT,
+            used_by TEXT NOT NULL DEFAULT ''
         )
         """,
         """
@@ -594,6 +598,9 @@ def schema_statements():
         """,
         "CREATE INDEX IF NOT EXISTS idx_messages_room_id ON messages(room_id, id)",
         "CREATE INDEX IF NOT EXISTS idx_invites_room ON invites(room_id)",
+        # 1회용 초대 링크 토큰 (v2.1.0). 예전 DB 는 _ensure_columns 가 token 을 먼저 채운 뒤
+        # 이 문장이 실행된다 (init_db 가 테이블 → 칼럼 보강 → 인덱스 순서로 돈다).
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_invites_token ON invites(token) WHERE token <> ''",
         "CREATE INDEX IF NOT EXISTS idx_media_room ON media(room_id, ready)",
         "CREATE INDEX IF NOT EXISTS idx_push_room ON push_subscriptions(room_id, muted)",
     ]
@@ -630,8 +637,12 @@ def init_db(force=False):
             raise DBError("데이터베이스를 준비하는 중이에요. 잠시 후 다시 시도해 주세요.")
         try:
             with connect() as conn:
-                for stmt in schema_statements():
-                    conn.execute(stmt)
+                stmts = schema_statements()
+                # 1) 테이블 먼저 → 2) 빠진 칼럼 보강 → 3) 인덱스.
+                #    (예전 invites 테이블에 token 칼럼이 없어도 인덱스가 실패하지 않는다)
+                for stmt in stmts:
+                    if stmt.lstrip().upper().startswith("CREATE TABLE"):
+                        conn.execute(stmt)
                 _ensure_columns(conn, "messages", {
                     "msg_type": "TEXT NOT NULL DEFAULT 'text'",
                     "sticker_id": "TEXT NOT NULL DEFAULT ''",
@@ -645,6 +656,15 @@ def init_db(force=False):
                 _ensure_columns(conn, "media", {
                     "ready": "SMALLINT NOT NULL DEFAULT 0",
                 })
+                _ensure_columns(conn, "invites", {
+                    "token": "TEXT NOT NULL DEFAULT ''",
+                    "one_time": "SMALLINT NOT NULL DEFAULT 0",
+                    "used_at": "BIGINT",
+                    "used_by": "TEXT NOT NULL DEFAULT ''",
+                })
+                for stmt in stmts:
+                    if not stmt.lstrip().upper().startswith("CREATE TABLE"):
+                        conn.execute(stmt)
         except Exception:
             _last_fail = time.time()
             raise

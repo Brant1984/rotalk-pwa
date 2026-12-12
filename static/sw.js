@@ -1,11 +1,12 @@
-/* ROtalk PWA 서비스 워커 (v2.0.0)
+/* ROtalk PWA 서비스 워커 (v2.1.0)
  * - 앱 셸(/, 아이콘, 매니페스트, 오프라인 안내)은 미리 캐시
  * - /api/* 는 절대 캐시하지 않고 네트워크로 그대로 통과 (실시간 채팅 데이터)
  * - 이모티콘 그림·아이콘 같은 정적 파일은 캐시 우선 + 백그라운드 갱신
  * - 새 배포가 올라오면 바로 활성화한다 (skipWaiting + clients.claim)
  * - 새 메시지 Web Push → 상단 알림, 알림을 누르면 로톡으로 바로 열림
+ * - data.test === true 이면 앱을 보고 있어도 알림을 띄운다 (테스트 알림)
  */
-const CACHE = "rotalk-shell-v2";
+const CACHE = "rotalk-shell-v21";
 const OFFLINE_URL = "/offline.html";
 const SHELL = [
   "/",
@@ -130,22 +131,24 @@ self.addEventListener("push", (event) => {
   }
   const title = data.title || "로톡";
   const body = data.body || "새 메시지가 왔어요";
+  const isTest = data.test === true;
 
   event.waitUntil(
     self.clients
       .matchAll({ type: "window", includeUncontrolled: true })
       .then((list) => {
         // 지금 이 창을 보고 있으면 알림을 띄우지 않는다 (대화창에 이미 보인다)
+        // 단, 테스트 알림은 "정말 뜨는지" 눈으로 확인하는 것이 목적이라 항상 띄운다.
         const visible = list.some((c) => c.focused && c.visibilityState === "visible");
-        if (visible) return undefined;
+        if (visible && !isTest) return undefined;
         return self.registration.showNotification(title, {
           body: body,
           icon: "/icons/icon-192.png",
           badge: "/icons/icon-192.png",
-          tag: data.tag || "rotalk",
+          tag: data.tag || (isTest ? "rotalk-test" : "rotalk"),
           renotify: true,
           vibrate: [90, 40, 90],
-          data: { url: data.url || "/", ts: data.ts || Date.now() }
+          data: { url: data.url || "/", ts: data.ts || Date.now(), test: isTest }
         });
       })
   );

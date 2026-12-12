@@ -222,8 +222,12 @@ def deliver(job):
     return sent
 
 
-def send_one(sub, payload, priv=None):
-    """구독 하나에 푸시. 반환: "sent" | "dropped" | "failed" """
+def send_one(sub, payload, priv=None, capture=None):
+    """구독 하나에 푸시. 반환: "sent" | "dropped" | "failed"
+
+    capture(dict) 를 넘기면 실패 사유(status_code·오류 문구)를 담아 준다.
+    "왜 알림이 안 오는지" 를 화면에 그대로 보여 주기 위한 통로다.
+    """
     from pywebpush import WebPushException, webpush
 
     if priv is None:
@@ -246,17 +250,85 @@ def send_one(sub, payload, priv=None):
         if status in (404, 410):
             _forget(sub.get("id"))
             _stats["dropped"] += 1
+            _note(capture, "dropped", status, "구독이 만료됐어요 (%s)" % status)
             return "dropped"
-        _record_error(sub.get("id"), "%s %s" % (status or "", str(exc)[:160]))
+        message = "%s %s" % (status or "", str(exc)[:240])
+        _record_error(sub.get("id"), message[:240])
         _stats["failed"] += 1
+        _note(capture, "failed", status, message)
         return "failed"
     except Exception as exc:  # 네트워크 오류
-        _record_error(sub.get("id"), str(exc)[:160])
+        _record_error(sub.get("id"), str(exc)[:240])
         _stats["failed"] += 1
+        _note(capture, "failed", None, str(exc)[:240])
         return "failed"
     _record_ok(sub.get("id"))
     _stats["sent"] += 1
+    _note(capture, "sent", 200, "")
     return "sent"
+
+
+def _note(capture, status, code, message):
+    if capture is None:
+        return
+    capture["status"] = status
+    capture["code"] = code
+    capture["error"] = message
+
+
+def build_test_payload(title=None, body=None):
+    """테스트 알림 — 앱이 열려 있어도 상단에 뜨도록 test 표시를 넣는다 (sw.js 가 본다)."""
+    payload = build_payload(title or "로톡", body or "테스트 알림이에요. 이 알림이 보이면 알림이 정상 동작해요.")
+    payload["test"] = True
+    payload["tag"] = "rotalk-test"
+    return payload
+
+
+def send_test(subs, payload=None):
+    """지금 이 사용자의 구독(기기)들에 테스트 알림을 **동기로** 보낸다.
+
+    반환: 각 기기의 결과 목록 [{"id", "status", "code", "error"}]
+    """
+    payload = payload or build_test_payload()
+    pub, priv = ensure_keys()
+    out = []
+    for sub in subs:
+        sub = dict(sub)
+        capture = {}
+        outcome = send_one(sub, payload, priv, capture=capture)
+        out.append(
+            {
+                "id": sub.get("id", ""),
+                "status": outcome,
+                "code": capture.get("code"),
+                "error": capture.get("error", ""),
+            }
+        )
+    return out
+
+
+def connection_ok():
+    """알림 발송에 필요한 것들이 실제로 갖춰졌는지 (진단용)."""
+    info = {"pywebpush": False, "vapid": False, "public_key_len": 0, "private_key_len": 0}
+    try:
+        import pywebpush  # noqa: F401
+
+        info["pywebpush"] = True
+    except Exception:
+        return info
+    try:
+        import py_vapid  # noqa: F401
+
+        info["vapid"] = True
+    except Exception:
+        pass
+    try:
+        pub, priv = ensure_keys()
+        info["public_key_len"] = len(pub or "")
+        info["private_key_len"] = len(priv or "")
+    except Exception:
+        pass
+    return info
 
 
 def _forget(sid):
